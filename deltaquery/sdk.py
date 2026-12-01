@@ -32,6 +32,7 @@ from deltaquery.operators.dense import DenseIndex, DenseOperator
 from deltaquery.operators.embedding import Embedder, HashingEmbedder
 from deltaquery.operators.fusion import RRFOperator
 from deltaquery.operators.merge import MergeOperator
+from deltaquery.operators.rerank import LabelRerankOperator
 from deltaquery.runtime.answer import AnswerGenerator, SpanResolver
 from deltaquery.runtime.executor import Executor
 from deltaquery.session import Session
@@ -74,6 +75,7 @@ class Runtime:
             RRFOperator(),
             MergeOperator(),
             ClaimCheckOperator(passages, domain),
+            LabelRerankOperator(passages, domain),
         ]
         return cls(
             corpus=corpus,
