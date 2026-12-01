@@ -39,15 +39,16 @@ DIMENSION_QUERIES_V2: dict[str, str] = {
 }
 
 # Pre-registered variants (project.md, Phase 7). Values are PlannerConfig overrides.
-# Every variant pins fused_k explicitly so it does not move with the library default.
+# Every variant pins fused_k and rerank_pool explicitly so it does not move with the library
+# defaults (A-D and R1/R2 predate the rerank stage).
 PLANNER_VARIANTS: dict[str, dict[str, object]] = {
-    "A": {"fused_k": 3},
-    "B": {"dimension_queries": DIMENSION_QUERIES_V2, "fused_k": 3},
-    "C": {"fused_k": 5},
-    "D": {"dimension_queries": DIMENSION_QUERIES_V2, "fused_k": 5},
+    "A": {"fused_k": 3, "rerank_pool": None},
+    "B": {"dimension_queries": DIMENSION_QUERIES_V2, "fused_k": 3, "rerank_pool": None},
+    "C": {"fused_k": 5, "rerank_pool": None},
+    "D": {"dimension_queries": DIMENSION_QUERIES_V2, "fused_k": 5, "rerank_pool": None},
     # Phase 17 (pre-registered, EDGAR): deeper candidate pools and a row-label rerank.
-    "R1": {"candidates_k": 30, "fused_k": 5},
-    "R2": {"candidates_k": 30, "fused_k": 10},
+    "R1": {"candidates_k": 30, "fused_k": 5, "rerank_pool": None},
+    "R2": {"candidates_k": 30, "fused_k": 10, "rerank_pool": None},
     "R3": {"candidates_k": 30, "fused_k": 5, "rerank_pool": 30},
 }
 ATTRIBUTE_QUERIES: dict[str, str] = {a.name: a.query for a in DEFAULT_DOMAIN.attributes}
@@ -62,9 +63,11 @@ class PlannerConfig:
     candidates_k: int = 5
     # 5 = planner variant C, selected under the Phase 7 pre-registration (was 3 = variant A).
     fused_k: int = 5
-    # When set, topic branches whose domain topic has label patterns fuse to `rerank_pool`
-    # candidates and a `label_rerank` node keeps `fused_k`. None = no rerank stage.
-    rerank_pool: int | None = None
+    # Topic branches whose domain topic has label patterns retrieve and fuse
+    # max(candidates_k, rerank_pool) candidates, then a `label_rerank` node keeps `fused_k`
+    # (Phase 17: EDGAR slot recall 0.609 -> 0.822). Topics without patterns (the whole cloud
+    # domain) are unaffected. None = no rerank stage anywhere.
+    rerank_pool: int | None = 30
     # Topic queries, attribute queries and TTLs default to the domain's; the two overrides
     # exist for planner variants.
     domain: Domain = DEFAULT_DOMAIN
@@ -115,12 +118,16 @@ class Planner:
             if max_age_s is not None
             else {}
         )
+        pool = c.rerank_pool
+        if pool is None or topic is None or not c.domain.topic(topic).label_patterns:
+            pool = None
+        k = c.candidates_k if pool is None else max(c.candidates_k, pool)
         lex = Node(
             id=f"{base}__lex",
             operator="bm25",
-            canonical_parameters=BM25Params(
-                query=query, top_k=c.candidates_k, entity=entity
-            ).model_dump(mode="json"),
+            canonical_parameters=BM25Params(query=query, top_k=k, entity=entity).model_dump(
+                mode="json"
+            ),
             source_snapshot=c.bm25.snapshot_id,
             index_version=c.bm25.version,
             model_version=None,
@@ -130,18 +137,15 @@ class Planner:
         dense = Node(
             id=f"{base}__dense",
             operator="dense",
-            canonical_parameters=DenseParams(
-                query=query, top_k=c.candidates_k, entity=entity
-            ).model_dump(mode="json"),
+            canonical_parameters=DenseParams(query=query, top_k=k, entity=entity).model_dump(
+                mode="json"
+            ),
             source_snapshot=c.dense.snapshot_id,
             index_version=c.dense.version,
             model_version=c.dense.model_version,
             **common,
             **fresh,
         )
-        pool = c.rerank_pool
-        if pool is None or topic is None or not c.domain.topic(topic).label_patterns:
-            pool = None
         fused = Node(
             id=base if pool is None else f"{base}__fused",
             operator="rrf",

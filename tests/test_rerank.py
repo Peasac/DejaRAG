@@ -98,3 +98,30 @@ def test_planner_adds_rerank_only_for_topics_with_label_patterns(
     assert nodes["acme__revenue"].input_ids == ("acme__revenue__fused",)
     assert nodes["acme__revenue__fused"].canonical_parameters["top_k"] == 30
     assert nodes["acme__revenue"].canonical_parameters == {"topic": "revenue", "top_k": 5}
+
+
+def test_library_default_equals_r3_for_finance_and_is_unchanged_for_cloud(
+    index: BM25Index, dense_index: DenseIndex
+) -> None:
+    ps = _passages()
+    bm, de = BM25Index(ps), asyncio.run(DenseIndex.build(ps, HashingEmbedder()))
+    it = Intent.model_validate(
+        {"task": "describe", "entities": ["acme"], "dimensions": ["revenue", "cash"]},
+        context={"domain": FINANCE},
+    )
+    default = Planner(PlannerConfig(bm25=bm, dense=de, access_scope=SCOPE, domain=FINANCE))
+    r3 = Planner(
+        PlannerConfig(
+            bm25=bm, dense=de, access_scope=SCOPE, domain=FINANCE, **PLANNER_VARIANTS["R3"]
+        )  # type: ignore[arg-type]
+    )
+    assert default.build(it) == r3.build(it)
+
+    cloud_it = Intent.model_validate(
+        {"task": "compare", "entities": ["aws", "gcp"], "dimensions": ["pricing", "backup"]}
+    )
+    cloud_default = Planner(PlannerConfig(bm25=index, dense=dense_index, access_scope=SCOPE))
+    cloud_c = Planner(
+        PlannerConfig(bm25=index, dense=dense_index, access_scope=SCOPE, **PLANNER_VARIANTS["C"])  # type: ignore[arg-type]
+    )
+    assert cloud_default.build(cloud_it) == cloud_c.build(cloud_it)
