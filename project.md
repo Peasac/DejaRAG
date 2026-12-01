@@ -348,3 +348,14 @@ Proceed to a paper **only if** the engine beats exact operator caching on meanin
 **Phase 16 results (bge-m3 on the EDGAR test split, per the pre-registration)**
 - `report-edgar-20261201T070455Z-118e8a.md` (1 trial, planner C, context-prefix world): slot recall **0.451** for every correct system (hashing: 0.435); retrieval ops identical (deltaquery 3.16 / full 5.32 / exact_versioned 2.82 per turn; ratios 0.593x and 1.119x as before); stale-turn rates unchanged (deltaquery 0, exact_versioned 0.237, exact_naive 0.460, semantic 0.333). Hypothesis confirmed: a better embedder moves recall a little and all systems alike; the reuse results do not depend on the retriever. Single-trial latency is noisy (one outlier turn makes the abl_dq_keys latency ratio meaningless); use the 3-trial hashing run for latency.
 - Overall retrieval reading after Phases 15-16: dropping the context prefix (+0.106) helped more than a semantic embedder (+0.016). Next lever (not yet run): retrieve deeper and add a precise final stage (fiscal-period check or reranker), on the no-prefix world, pre-registered on dev first.
+
+**Phase 17 pre-registration (written before any run): deeper retrieval + a row-label rerank on EDGAR**
+- World: the no-prefix build (`data/edgar/bench-v1-nocontext`, recall 0.541 in Phase 15), embedder bge-m3 (cached). Planner C is the control.
+- Diagnosis behind it (Phases 15-16): the gold row is usually a statement row ranked just below the top 5 among rows that mean the same thing (segment, prior-year, quarterly). Two levers: a deeper candidate pool, and a precise, deterministic final stage that prefers rows whose label (text before the first " | ") is the metric's own line item.
+- Candidates (all keep the planner's DAG shape; reuse logic untouched):
+  - R0 = planner C (candidates_k 5, fused_k 5): control.
+  - R1 = candidates_k 30, fused_k 5.
+  - R2 = candidates_k 30, fused_k 10 (twice the evidence per slot: a depth/cost trade-off, reported, not eligible for selection).
+  - R3 = R1 plus a `label_rerank` operator after fusion: fuse to 30, then order by (row label matches the topic's label patterns, fused rank) and keep 5. Label patterns are per-topic regexes in the finance `Domain` (e.g. revenue: "Total net sales", "Revenues"; total assets: "Total assets"), written once from general accounting vocabulary before the dev run, not edited after it.
+- Selection rule: maximize deltaquery slot recall on **dev** (1 trial; recall is deterministic) among R0, R1, R3 (equal evidence budget of 5 per slot); ties within 0.005 go to the simpler variant (R0 < R1 < R3). Report the chosen variant on **test** with deltaquery, full and exact_versioned (stale rate, ops, recall), plus R2 on test as the depth trade-off.
+- Cloud planner behaviour must not change: topics without label patterns get no rerank node (verified by re-running the synthetic turn-for-turn check).
