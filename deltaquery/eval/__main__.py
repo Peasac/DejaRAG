@@ -7,6 +7,9 @@ python -m deltaquery.eval report LOG [--run-id ID]      regenerate a report from
 python -m deltaquery.eval paraphrase-sheet --seq-seed 29 [--n 40] [--k 15] [--out PATH]
 python -m deltaquery.eval compile --texts SHEET ...     compile track on reworded messages
 python -m deltaquery.eval edgar-probe                   EDGAR feasibility (needs SEC_USER_AGENT)
+python -m deltaquery.eval edgar-build [--no-context]    fetch + build the EDGAR world (data/edgar)
+python -m deltaquery.eval edgar-generate [--n 200]      write EDGAR sequences to bench/
+python -m deltaquery.eval oracle --bench edgar ...      oracle track on the EDGAR world
 """
 
 from __future__ import annotations
@@ -68,6 +71,13 @@ def main() -> None:
     o.add_argument("--systems", nargs="*")
     o.add_argument("--world-seed", type=int, default=7)
     o.add_argument("--seq-seed", type=int, default=11)
+    o.add_argument("--bench", default="synth", choices=["synth", "edgar"])
+    o.add_argument("--edgar-root", type=Path, help="EDGAR world dir (default: context build)")
+    eb = sub.add_parser("edgar-build")
+    eb.add_argument("--no-context", action="store_true")
+    eg = sub.add_parser("edgar-generate")
+    eg.add_argument("--n", type=int, default=200)
+    eg.add_argument("--seq-seed", type=int, default=11)
     e = sub.add_parser("e2e")
     e.add_argument("--n", type=int, default=10)
     e.add_argument("--model", default="qwen3.5:4b")
@@ -96,6 +106,56 @@ def main() -> None:
 
     if args.cmd == "generate":
         generate(args.n, args.world_seed, args.seq_seed)
+        return
+    if args.cmd == "edgar-build":
+        from deltaquery.eval.edgar_bench import BUILD_ROOT, build
+
+        root = BUILD_ROOT
+        if args.no_context:
+            root = BUILD_ROOT.with_name(BUILD_ROOT.name + "-nocontext")
+        m = asyncio.run(build(root, context=not args.no_context))
+        print(f"{root}: {len(m['companies'])} companies, skipped {m['skipped']}")
+        return
+    if args.cmd == "edgar-generate":
+        from deltaquery.eval.edgar_bench import BENCH_DIR, EdgarWorld
+        from deltaquery.eval.edgar_bench import generate_sequences as edgar_sequences
+
+        ew = EdgarWorld()
+        eseqs = edgar_sequences(ew, args.n, args.seq_seed)
+        BENCH_DIR.mkdir(parents=True, exist_ok=True)
+        with (BENCH_DIR / "sequences.jsonl").open("w", encoding="utf-8") as fh:
+            for q in eseqs:
+                fh.write(q.model_dump_json() + "\n")
+        (BENCH_DIR / "world-manifest.json").write_text(
+            json.dumps(ew.manifest, indent=1), encoding="utf-8"
+        )
+        n_turns = sum(len(q.steps) for q in eseqs)
+        print(f"wrote {BENCH_DIR} ({len(eseqs)} sequences, {n_turns} turns)")
+        return
+    if args.cmd == "oracle" and args.bench == "edgar":
+        from deltaquery.eval.edgar_bench import BENCH_DIR, BUILD_ROOT, EdgarWorld
+        from deltaquery.eval.synth import Sequence
+
+        ew = EdgarWorld(args.edgar_root or BUILD_ROOT)
+        lines = (BENCH_DIR / "sequences.jsonl").read_text(encoding="utf-8").splitlines()
+        eseqs = [Sequence.model_validate_json(x) for x in lines if x.strip()]
+        if args.split != "all":
+            eseqs = [q for q in eseqs if q.split == args.split]
+        RESULTS.mkdir(parents=True, exist_ok=True)
+        log = RESULTS / "oracle-edgar.jsonl"
+        run_id = asyncio.run(
+            run_oracle(
+                ew,
+                eseqs,
+                log,
+                systems=args.systems,
+                trials=args.trials,
+                warm=args.warm,
+                planner_variant=args.planner,
+            )
+        )
+        out = write_report(log, RESULTS / f"report-edgar-{run_id}.md", run_id)
+        print(f"run {run_id}\nlog {log}\nreport {out}")
         return
     if args.cmd == "edgar-probe":
         from deltaquery.eval.edgar_probe import run_probe

@@ -114,22 +114,36 @@ class Edgar:
         )
         return out
 
-    async def annual_reports(self, cik: int, form: str = "10-K") -> list[Filing]:
-        """Original annual reports (not amendments), newest first, from the recent-filings
-        index."""
-        recent = (await self.submissions(cik))["filings"]["recent"]
-        out = [
-            Filing(
-                cik=cik,
-                form=recent["form"][i],
-                accession=recent["accessionNumber"][i],
-                filing_date=recent["filingDate"][i],
-                report_date=recent["reportDate"][i],
-                primary_document=recent["primaryDocument"][i],
+    async def annual_reports(self, cik: int, form: str = "10-K", need: int = 2) -> list[Filing]:
+        """Original annual reports (not amendments), newest first. Reads the recent-filings
+        index, then older paged index files until `need` reports are found (heavy filers'
+        recent index can cover only weeks)."""
+        sub = await self.submissions(cik)
+
+        def collect(idx: dict[str, Any]) -> list[Filing]:
+            return [
+                Filing(
+                    cik=cik,
+                    form=idx["form"][i],
+                    accession=idx["accessionNumber"][i],
+                    filing_date=idx["filingDate"][i],
+                    report_date=idx["reportDate"][i],
+                    primary_document=idx["primaryDocument"][i],
+                )
+                for i in range(len(idx["form"]))
+                if idx["form"][i] == form and idx["primaryDocument"][i]
+            ]
+
+        out = collect(sub["filings"]["recent"])
+        for page in sub["filings"].get("files", []):
+            if len(out) >= need:
+                break
+            name = str(page["name"])
+            if not re.fullmatch(r"CIK\d{10}-submissions-\d{3}\.json", name):
+                raise EdgarError(f"unexpected submissions page name {name!r}")
+            out += collect(
+                await self._json(f"{SEC_DATA}/submissions/{name}", self.root / "submissions" / name)
             )
-            for i in range(len(recent["form"]))
-            if recent["form"][i] == form and recent["primaryDocument"][i]
-        ]
         return sorted(out, key=lambda f: f.filing_date, reverse=True)
 
     async def document(self, f: Filing) -> bytes:

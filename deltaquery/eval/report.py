@@ -89,8 +89,14 @@ def render(meta: dict[str, Any], rows: list[dict[str, Any]]) -> str:
     w = out.append
     w(f"# DeltaBench report: {meta['run_id']}\n")
     w(
-        f"Dataset `{meta['dataset']}` (synthetic, world seed {meta['world_seed']}), "
-        f"{meta['n_sequences']} sequences, {n_turns} turns per system per trial, "
+        f"Dataset `{meta['dataset']}` "
+        + (
+            f"(synthetic, world seed {meta['world_seed']}), "
+            if "world_seed" in meta
+            else "(real SEC 10-K filings; recall = share of company x metric slots hit), "
+        )
+        + f"{meta['n_sequences']} sequences, "
+        f"{n_turns} turns per system per trial, "
         f"{meta['trials']} trials, {'warm' if meta['warm'] else 'cold'} start per sequence, "
         f"planner variant {meta.get('planner_variant', 'A')}, "
         f"splits {', '.join(meta.get('splits', ['dev', 'test']))}. "

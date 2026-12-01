@@ -39,6 +39,7 @@ from typing import Any, Protocol
 from deltaquery.canonical import hash_canonical
 from deltaquery.compiler.intent import Intent, render_question
 from deltaquery.compiler.planner import PLANNER_VARIANTS, Planner, PlannerConfig
+from deltaquery.domain import DEFAULT_DOMAIN, Domain
 from deltaquery.evidence.access import AccessPolicy
 from deltaquery.evidence.corpus import Corpus, PassageSet
 from deltaquery.evidence.models import Artifact, Evidence, compute_artifact_hash
@@ -74,12 +75,19 @@ class Env:
     snapshots: dict[int, Snapshot]
     scope: str
     embedder: HashingEmbedder = field(default_factory=HashingEmbedder)
+    domain: Domain = DEFAULT_DOMAIN
 
     @classmethod
     async def create(
-        cls, corpora: dict[int, Corpus], scope: str, planner_variant: str = "A"
+        cls,
+        corpora: dict[int, Corpus],
+        scope: str,
+        planner_variant: str = "A",
+        domain: Domain = DEFAULT_DOMAIN,
     ) -> Env:
-        overrides: dict[str, Any] = dict(PLANNER_VARIANTS[planner_variant])
+        overrides: dict[str, Any] = dict(PLANNER_VARIANTS[planner_variant], domain=domain)
+        if domain is not DEFAULT_DOMAIN:
+            overrides.pop("dimension_queries", None)  # variant B/D queries are cloud-only
         snaps: dict[int, Snapshot] = {}
         embedder = HashingEmbedder()
         for k, corpus in corpora.items():
@@ -95,12 +103,16 @@ class Env:
                 )
             )
             snaps[k] = Snapshot(corpus, ps, bm25, dense, planner, always)
-        return cls(snaps, scope, embedder)
+        return cls(snaps, scope, embedder, domain)
 
     def operators(self) -> list[Operator[Any]]:
         ops: list[Operator[Any]] = [RRFOperator(), MergeOperator()]
         for s in self.snapshots.values():
-            ops += [BM25Operator(s.bm25), DenseOperator(s.dense), ClaimCheckOperator(s.passages)]
+            ops += [
+                BM25Operator(s.bm25),
+                DenseOperator(s.dense),
+                ClaimCheckOperator(s.passages, self.domain),
+            ]
         return ops
 
 

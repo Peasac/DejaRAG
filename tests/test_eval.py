@@ -86,7 +86,7 @@ def test_score_evidence_flags_outdated_and_revoked() -> None:
             created_at=datetime.now(UTC),
         )  # fmt: skip
 
-    gold = {("a", 0, 5), ("b", 0, 5)}
+    gold = [{("a", 0, 5)}, {("b", 0, 5)}]
     cur = {"a": "v2", "b": "v1", "c": "v1"}
     s = score_evidence([ev("a", "v1"), ev("b", "v1")], gold, cur, frozenset())
     assert s["stale"] and s["stale_count"] == 1 and s["recall"] == 0.5  # outdated is not recall
