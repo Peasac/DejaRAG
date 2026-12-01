@@ -15,13 +15,14 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from deltaquery.compiler.compiler import CompileResult, IntentCompiler
 from deltaquery.compiler.intent import Intent, render_question
 from deltaquery.compiler.planner import Planner
-from deltaquery.runtime.answer import Answer, AnswerGenerator
+from deltaquery.runtime.answer import Answer, AnswerGenerator, FactAnswerGenerator
 from deltaquery.runtime.executor import ExecutionResult, Executor, NodeStatus
 from deltaquery.runtime.models import Plan
 
@@ -90,7 +91,8 @@ class Session:
         executor: Executor,
         *,
         principal: str,
-        generator: AnswerGenerator | None = None,
+        generator: AnswerGenerator | FactAnswerGenerator | None = None,
+        entity_names: Mapping[str, str] | None = None,
     ) -> None:
         # Fail closed at creation too, not only at execution time.
         executor.policy.check(principal, planner.c.access_scope)
@@ -99,6 +101,7 @@ class Session:
         self.executor = executor
         self.principal = principal
         self.generator = generator
+        self.entity_names = entity_names  # display names for questions and answers
         self.turns: list[Turn] = []
         self._epoch = 0
         self._inflight: asyncio.Task[Turn] | None = None
@@ -137,8 +140,15 @@ class Session:
         t2 = time.perf_counter()
         answer = None
         if self.generator is not None:
-            question = f"{render_question(compiled.intent)} (Latest message: {text})"
-            answer = await self.generator.generate(question, result.output.evidence)
+            question = (
+                f"{render_question(compiled.intent, self.entity_names)} (Latest message: {text})"
+            )
+            answer = await self.generator.generate(
+                question,
+                result.output.evidence,
+                intent=compiled.intent,
+                names=self.entity_names,
+            )
         t3 = time.perf_counter()
         prev_ids = {n.id for n in prior.plan.nodes} if prior else set()
         ids = {n.id for n in plan.nodes}
