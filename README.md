@@ -23,10 +23,20 @@ split of 100 sequences / 507 turns, 3 trials ([report](results/deltabench/report
 
 Same conclusions as the synthetic benchmark: reuse is safe (caches served a revoked section on
 every revocation turn), it costs 0.59x the retrieval of re-running everything, and it does
-**not** beat a version-aware exact cache on cost (1.12x). Absolute recall is low (0.45 of
-company x metric slots) and limited by retrieval, equally for all systems: financial-statement
-rows look alike. A context prefix I added to table rows *hurt* recall (0.54 without it), and
-bge-m3 instead of the hashing embedder helped only slightly (0.435 -> 0.451).
+**not** beat a version-aware exact cache on cost (1.12x).
+
+Retrieval on 10-K tables was the weak point (many rows mean the same thing: segment, prior-year,
+quarterly revenue). Pre-registered fixes, measured on the held-out companies (share of
+company x metric slots found, same for every correct system):
+
+| change | slot recall |
+|---|---:|
+| BM25 + hashing embedder, context prefix on table rows | 0.435 |
+| bge-m3 embedder | 0.451 |
+| no context prefix (it diluted rows) | 0.609 |
+| 30 candidates + deterministic row-label rerank (e.g. "Total net sales") | **0.822** |
+
+Reuse results are unchanged at every step (0 stale turns; 0.59x full, 1.12x exact cache).
 
 ## Results (DeltaBench-synth, 300 revision sequences, 1,507 turns)
 
@@ -60,7 +70,7 @@ and a planner change selected under a pre-registered rule.
   its in-flight LLM call is aborted (the next question no longer waits behind it: 2.7 s vs 39.9 s).
 
 Stack: Python 3.11+, asyncio, Pydantic v2, SQLite, BM25 + dense retrieval, FastAPI, Next.js
-trace UI, local models via Ollama. 139 tests, including mutation-checked safety properties.
+trace UI, local models via Ollama. 143 tests, including mutation-checked safety properties.
 Topics, attributes and their keyword/query/claim patterns are a `Domain` config (`deltaquery/domain.py`).
 
 ## Commands
@@ -81,5 +91,5 @@ cd web && npm install && npm run dev     # http://localhost:3000, proxies /api -
 
 ## Limitations
 
-Retrieval quality on real filings is the main open problem (see above); placeholder
+One real-data benchmark, built here (FinanceBench requested as an independent check); placeholder
 authentication; the in-process cache is per process.
