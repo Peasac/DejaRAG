@@ -10,7 +10,7 @@ default (cloud) domain applies. `Dimension` and `Attribute` remain as the cloud 
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from typing import Any, Self
 
@@ -136,13 +136,13 @@ def intent_json_schema(entities: Iterable[str], domain: Domain = DEFAULT_DOMAIN)
     return schema
 
 
-def render_question(intent: Intent) -> str:
+def render_question(intent: Intent, names: Mapping[str, str] | None = None) -> str:
     """Self-contained question text built from the intent (no LLM). Revisions like
     "Replace Azure with GCP" are not questions on their own; this is."""
-    names = ", ".join(intent.entities)
+    shown = ", ".join((names or {}).get(e, e) for e in intent.entities)
     topics = ", ".join(d.replace("_", " ") for d in intent.dimensions)
     verb = "Compare" if intent.task is Task.COMPARE else "Describe"
-    q = f"{verb} {names} on: {topics}."
+    q = f"{verb} {shown} on: {topics}."
     if intent.constraints:
         cons = "; ".join(
             f"{c.attribute.upper()} {'=' if c.op is Comparison.EQ else '<='} "

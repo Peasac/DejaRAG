@@ -368,6 +368,15 @@ class EdgarWorld:
     def short_name(self, entity_id: str) -> str:
         return ALIASES[entity_id][0]
 
+    def fact_values(self, snapshot: int, intent: Intent) -> dict[tuple[str, str], list[str]]:
+        """Gold figures as displayed in the filing, per (company, metric) slot."""
+        snap = self.values.get(str(snapshot), {})
+        return {
+            (e, m): list(snap.get(e, {}).get(m, []))
+            for e in intent.entities
+            for m in intent.dimensions
+        }
+
     def fact_patterns(self, snapshot: int, intent: Intent) -> list[re.Pattern[str]]:
         """One pattern per (company, metric) slot: the figure as displayed in the filing,
         commas optional (e.g. 416,161 or 416161). Strict: '$416.2 billion' does not count."""

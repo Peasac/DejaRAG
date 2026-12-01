@@ -90,6 +90,7 @@ def main() -> None:
     e.add_argument("--edgar-root", type=Path, help="EDGAR world dir")
     e.add_argument("--embedder", default="hashing", help="'hashing' or an Ollama model")
     e.add_argument("--split", default="test", choices=["all", "dev", "test"])
+    e.add_argument("--answers", default="sentences", choices=["sentences", "facts"])
     c = sub.add_parser("compile")
     c.add_argument("--n", type=int, default=40)
     c.add_argument("--model", default="qwen3.5:4b")
@@ -193,7 +194,7 @@ def main() -> None:
             if args.embedder != "hashing":
                 inner = await OllamaEmbedder.connect(args.embedder)
                 emb = CachedEmbedder(inner, str(Path("data") / "edgar" / "embeddings.sqlite3"))
-            return await run_e2e(ew, eseqs, llm, log, embedder=emb)
+            return await run_e2e(ew, eseqs, llm, log, embedder=emb, answers=args.answers)
 
         run_id = asyncio.run(go_edgar())
         out = write_report(log, RESULTS / f"report-edgar-{run_id}.md", run_id)

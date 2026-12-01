@@ -41,7 +41,14 @@ from deltaquery.evidence.models import Evidence
 from deltaquery.evidence.store import EvidenceStore
 from deltaquery.llm.base import StructuredLLM
 from deltaquery.operators.embedding import Embedder
-from deltaquery.runtime.answer import AnswerGenerator, SpanResolver
+from deltaquery.runtime.answer import (
+    FACT_PROMPT_VERSION,
+    Answer,
+    AnswerGenerator,
+    FactAnswerGenerator,
+    SpanResolver,
+    normalize_number,
+)
 from deltaquery.runtime.executor import Executor
 from deltaquery.session import Session, SupersededError
 
@@ -235,8 +242,14 @@ async def run_e2e(
     *,
     embedder: Embedder | None = None,
     planner_variant: str | None = None,
+    answers: str = "sentences",
 ) -> str:
-    """`planner_variant` None = the library-default planner (what a deployment runs)."""
+    """`planner_variant` None = the library-default planner (what a deployment runs).
+    `answers`: "sentences" (free text with citations) or "facts" (one validated value per
+    entity x metric; enables the exact `fact_exact` metric when the world provides
+    `fact_values`)."""
+    if answers not in ("sentences", "facts"):
+        raise ValueError(f"unknown answers mode {answers!r}")
     scope = world.scope
     env = await Env.create(
         {0: world.corpus(0), 1: world.corpus(1)},
@@ -256,6 +269,7 @@ async def run_e2e(
             "model": llm.model_version,
             "embedder": env.embedder.model_version,
             "planner_variant": planner_variant or "default",
+            "answers": answers,
             "n_sequences": len(sequences),
         }
         f.write(json.dumps({"meta": meta}) + "\n")
@@ -264,13 +278,21 @@ async def run_e2e(
             snapshot = 0
             store = EvidenceStore(":memory:")
             executor = Executor(store, env.operators(), policy)
-            gen = AnswerGenerator(llm, SpanResolver(env.snapshots[0].passages))
+            resolver = SpanResolver(env.snapshots[0].passages)
+            gen: AnswerGenerator | FactAnswerGenerator = (
+                FactAnswerGenerator(llm, resolver)
+                if answers == "facts"
+                else AnswerGenerator(llm, resolver)
+            )
+            aliases = world.entity_aliases
+            names = {e: a[0] for e, a in aliases.items() if a} if aliases else None
             session = Session(
                 IntentCompiler(llm, entities, domain=world.domain, aliases=world.entity_aliases),
                 env.snapshots[0].planner,
                 executor,
                 principal=PRINCIPAL,
                 generator=gen,
+                entity_names=names,
             )
             for i, step in enumerate(seq.steps):
                 if step.event and "snapshot" in step.event:
@@ -312,6 +334,7 @@ async def run_e2e(
                     "abstained": bool(ans and ans.abstained),
                     "answer": text[:2000],  # model output about public filings, for analysis
                     "fact_hits": [bool(p.search(text)) for p in pats],
+                    **_fact_exact(world, snapshot, gold_intent, ans),
                     "fact_recall": (sum(bool(p.search(text)) for p in pats) / len(pats))
                     if pats
                     else None,
@@ -330,6 +353,26 @@ async def run_e2e(
                 f.flush()
             await store.close()
     return run_id
+
+
+def _fact_exact(
+    world: E2EBench, snapshot: int, intent: Intent, ans: Answer | None
+) -> dict[str, Any]:
+    """Exact slot accuracy for structured answers: a (entity, metric) slot is correct if the
+    stated value equals a displayed gold figure (commas ignored). Free-text answers get None."""
+    fv = getattr(world, "fact_values", None)
+    if fv is None or ans is None or ans.prompt_version != FACT_PROMPT_VERSION:
+        return {"fact_exact": None, "facts_answered": None}
+    gold: dict[tuple[str, str], list[str]] = fv(snapshot, intent)
+    slots = {k: {normalize_number(g) for g in v} - {None} for k, v in gold.items() if v}
+    if not slots:
+        return {"fact_exact": None, "facts_answered": None}
+    stated = {(f.entity, f.metric): normalize_number(f.value) for f in ans.facts}
+    return {
+        "fact_exact": sum(stated.get(k) in v for k, v in slots.items()) / len(slots),
+        "facts_answered": sum(k in stated for k in slots) / len(slots),
+        "facts": [[f.entity, f.metric, f.value] for f in ans.facts],
+    }
 
 
 # -- compile-only track ---------------------------------------------------------------------
