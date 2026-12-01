@@ -310,6 +310,8 @@ async def run_e2e(
                     "intent_exact": turn.intent == gold_intent,
                     "pred_ops": [o.kind.value for o in turn.compiled.ops],
                     "abstained": bool(ans and ans.abstained),
+                    "answer": text[:2000],  # model output about public filings, for analysis
+                    "fact_hits": [bool(p.search(text)) for p in pats],
                     "fact_recall": (sum(bool(p.search(text)) for p in pats) / len(pats))
                     if pats
                     else None,
