@@ -38,11 +38,14 @@ company x metric slots found, same for every correct system):
 
 Reuse results are unchanged at every step (0 stale turns; 0.59x full, 1.12x exact cache).
 
-**End to end** (local qwen3.5:4b compiles typed messages and writes cited answers; 20 held-out
-sequences, 99 turns): the compiler got **99/99** intents right; the gold figure appears in the
-answer for 61% of company x metric slots. That metric is lenient: the model often lists every
-year's column, so it does not show the answer *identified* the current-year figure. Answer
-correctness, not reuse or compilation, is the bottleneck on real data.
+**End to end** (local qwen3.5:4b compiles typed messages and answers from the evidence; 20
+held-out sequences, 99 turns): the compiler got **99/99** intents right. With structured answers
+(one value per company x metric, each kept only if it appears in the passage it cites),
+**42%** of slots get exactly the reported figure. Free-text answers looked better under a
+lenient check (the figure appears somewhere: 60%) because the model lists every year's column.
+Of the misses: a valid number from another row (25% of slots), nothing found (22%), the right
+row but another year's column (15%). Answer correctness, not reuse or compilation, is the
+bottleneck on real data.
 
 ## Results (DeltaBench-synth, 300 revision sequences, 1,507 turns)
 
@@ -76,7 +79,7 @@ and a planner change selected under a pre-registered rule.
   its in-flight LLM call is aborted (the next question no longer waits behind it: 2.7 s vs 39.9 s).
 
 Stack: Python 3.11+, asyncio, Pydantic v2, SQLite, BM25 + dense retrieval, FastAPI, Next.js
-trace UI, local models via Ollama. 145 tests, including mutation-checked safety properties.
+trace UI, local models via Ollama. 149 tests, including mutation-checked safety properties.
 Topics, attributes and their keyword/query/claim patterns are a `Domain` config (`deltaquery/domain.py`).
 
 ## Commands
