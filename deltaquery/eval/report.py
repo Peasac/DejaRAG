@@ -209,8 +209,13 @@ def render(meta: dict[str, Any], rows: list[dict[str, Any]]) -> str:
         w(
             "- Per §18, a paper claim needs a *cost* win over exact operator caching at preserved "
             "quality. Any advantage shown here that comes only from stale-reuse avoidance is a "
-            "correctness/safety result, not a cost result. Synthetic data; external validity "
-            "requires a real dataset."
+            "correctness/safety result, not a cost result. "
+            + (
+                "Synthetic data; external validity requires a real dataset."
+                if "world_seed" in meta
+                else "Real filings, but one benchmark built here; absolute recall is bounded by "
+                "the retrievers, equally for every system."
+            )
         )
     return "\n".join(out) + "\n"
 
