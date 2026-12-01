@@ -18,10 +18,11 @@ import uuid
 from collections.abc import Sequence as Seq
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from deltaquery.compiler.compiler import CompileError, IntentCompiler
 from deltaquery.compiler.intent import Attribute, Dimension, Intent
+from deltaquery.domain import Domain
 from deltaquery.eval.synth import (
     DATASET_VERSION,
     SCOPE,
@@ -37,6 +38,7 @@ from deltaquery.eval.systems import (
     all_systems,
     new_policy,
 )
+from deltaquery.evidence.corpus import Corpus
 from deltaquery.evidence.models import Evidence
 from deltaquery.evidence.store import EvidenceStore
 from deltaquery.llm.base import StructuredLLM
@@ -54,10 +56,13 @@ def _versions(env: Env) -> dict[int, dict[str, str]]:
 
 def score_evidence(
     evidence: Seq[Evidence],
-    gold: set[tuple[str, int, int]],
+    gold: Seq[set[tuple[str, int, int]]],
     current_versions: dict[str, str],
     revoked: frozenset[str],
 ) -> dict[str, Any]:
+    """`gold` is one set of acceptable passages per slot; a slot is recalled if any of its
+    passages is among the valid (current, unrevoked) evidence. Slots with no available gold
+    (e.g. every copy revoked) are not counted."""
     valid: set[tuple[str, int, int]] = set()
     stale = 0
     for e in evidence:
@@ -66,17 +71,35 @@ def score_evidence(
             stale += 1
         else:
             valid.add(key)
+    slots = [g for g in gold if g]
     return {
-        "recall": (len(gold & valid) / len(gold)) if gold else None,
+        "recall": (sum(bool(g & valid) for g in slots) / len(slots)) if slots else None,
         "stale": stale > 0,
         "stale_count": stale,
         "n_evidence": len(evidence),
-        "n_gold": len(gold),
+        "n_gold": len(slots),
     }
 
 
+class Bench(Protocol):
+    """What a benchmark world provides to the oracle runner (synth.World, EdgarWorld)."""
+
+    scope: str
+    domain: Domain
+    dataset: str
+
+    @property
+    def meta(self) -> dict[str, Any]: ...
+
+    def corpus(self, snapshot: int) -> Corpus: ...
+
+    def gold_slots(
+        self, snapshot: int, corpus: Corpus, intent: Intent, revoked: frozenset[str]
+    ) -> list[set[tuple[str, int, int]]]: ...
+
+
 async def run_oracle(
-    world: World,
+    world: Bench,
     sequences: Seq[Sequence],
     out_path: Path,
     *,
@@ -86,17 +109,19 @@ async def run_oracle(
     warm: bool = False,
     planner_variant: str = "A",
 ) -> str:
-    env = await Env.create({0: world.corpus(0), 1: world.corpus(1)}, SCOPE, planner_variant)
+    scope = world.scope
+    env = await Env.create(
+        {0: world.corpus(0), 1: world.corpus(1)}, scope, planner_variant, domain=world.domain
+    )
     versions = _versions(env)
     chosen: list[System] = [s for s in all_systems(env) if systems is None or s.name in systems]
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
-    gold_cache: dict[tuple[int, str, frozenset[str]], set[tuple[str, int, int]]] = {}
+    gold_cache: dict[tuple[int, str, frozenset[str]], list[set[tuple[str, int, int]]]] = {}
     out_path.parent.mkdir(parents=True, exist_ok=True)
     meta = {
         "run_id": run_id,
         "track": "oracle",
-        "dataset": DATASET_VERSION,
-        "world_seed": world.seed,
+        **world.meta,
         "n_sequences": len(sequences),
         "trials": trials,
         "warm": warm,
@@ -115,19 +140,24 @@ async def run_oracle(
                 for seq in sequences:
                     if not warm:
                         await system.reset()
-                    state = WorldState(snapshot=0, policy=new_policy(SCOPE))
+                    state = WorldState(snapshot=0, policy=new_policy(scope))
                     for i, step in enumerate(seq.steps):
                         if step.event and "snapshot" in step.event:
                             state.snapshot = int(step.event["snapshot"])
                         if step.event and "revoke" in step.event:
-                            state.policy.revoke_source(SCOPE, step.event["revoke"])
-                        intent = Intent.model_validate(step.intent)
+                            state.policy.revoke_source(scope, step.event["revoke"])
+                        intent = Intent.model_validate(
+                            step.intent, context={"domain": world.domain}
+                        )
                         out = await system.turn(intent, state)
-                        revoked = state.policy.revoked_sources(SCOPE)
+                        revoked = state.policy.revoked_sources(scope)
                         gk = (state.snapshot, json.dumps(step.intent, sort_keys=True), revoked)
                         if gk not in gold_cache:
-                            gold_cache[gk] = gold_keys(
-                                world, env.snapshots[state.snapshot].corpus, intent, revoked
+                            gold_cache[gk] = world.gold_slots(
+                                state.snapshot,
+                                env.snapshots[state.snapshot].corpus,
+                                intent,
+                                revoked,
                             )
                         row = {
                             "run_id": run_id,

@@ -1,0 +1,644 @@
+{
+ "dataset": "deltabench-edgar-v1",
+ "context_prefix": true,
+ "companies": [
+  "AAPL",
+  "ABBV",
+  "ADBE",
+  "AMZN",
+  "BA",
+  "BAC",
+  "CAT",
+  "COST",
+  "CSCO",
+  "CVX",
+  "DIS",
+  "GOOGL",
+  "HD",
+  "HON",
+  "INTC",
+  "JNJ",
+  "JPM",
+  "KO",
+  "MCD",
+  "META",
+  "MRK",
+  "MSFT",
+  "NKE",
+  "NVDA",
+  "ORCL",
+  "PEP",
+  "PFE",
+  "PG",
+  "T",
+  "UNH",
+  "VZ",
+  "WMT",
+  "XOM"
+ ],
+ "skipped": {
+  "WFC": "no tagged gold in one snapshot (financials not in primary doc?)"
+ },
+ "filings": [
+  {
+   "ticker": "AAPL",
+   "name": "Apple Inc.",
+   "cik": 320193,
+   "snapshot": 0,
+   "accession": "0000320193-25-000079",
+   "report_date": "2025-09-27",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "AAPL",
+   "name": "Apple Inc.",
+   "cik": 320193,
+   "snapshot": 1,
+   "accession": "0000320193-26-000026",
+   "report_date": "2026-09-26",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "MSFT",
+   "name": "MICROSOFT CORP",
+   "cik": 789019,
+   "snapshot": 0,
+   "accession": "0000950170-25-100235",
+   "report_date": "2025-06-30",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "MSFT",
+   "name": "MICROSOFT CORP",
+   "cik": 789019,
+   "snapshot": 1,
+   "accession": "0001193125-26-323660",
+   "report_date": "2026-06-30",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "NVDA",
+   "name": "NVIDIA CORP",
+   "cik": 1045810,
+   "snapshot": 0,
+   "accession": "0001045810-25-000023",
+   "report_date": "2025-01-26",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "NVDA",
+   "name": "NVIDIA CORP",
+   "cik": 1045810,
+   "snapshot": 1,
+   "accession": "0001045810-26-000021",
+   "report_date": "2026-01-25",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "AMZN",
+   "name": "AMAZON COM INC",
+   "cik": 1018724,
+   "snapshot": 0,
+   "accession": "0001018724-25-000004",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "AMZN",
+   "name": "AMAZON COM INC",
+   "cik": 1018724,
+   "snapshot": 1,
+   "accession": "0001018724-26-000004",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "GOOGL",
+   "name": "Alphabet Inc.",
+   "cik": 1652044,
+   "snapshot": 0,
+   "accession": "0001652044-25-000014",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "GOOGL",
+   "name": "Alphabet Inc.",
+   "cik": 1652044,
+   "snapshot": 1,
+   "accession": "0001652044-26-000018",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "META",
+   "name": "Meta Platforms, Inc.",
+   "cik": 1326801,
+   "snapshot": 0,
+   "accession": "0001326801-25-000017",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "META",
+   "name": "Meta Platforms, Inc.",
+   "cik": 1326801,
+   "snapshot": 1,
+   "accession": "0001628280-26-003942",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "ORCL",
+   "name": "ORACLE CORP",
+   "cik": 1341439,
+   "snapshot": 0,
+   "accession": "0000950170-25-087926",
+   "report_date": "2025-05-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "ORCL",
+   "name": "ORACLE CORP",
+   "cik": 1341439,
+   "snapshot": 1,
+   "accession": "0001193125-26-277521",
+   "report_date": "2026-05-31",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "CSCO",
+   "name": "CISCO SYSTEMS, INC.",
+   "cik": 858877,
+   "snapshot": 0,
+   "accession": "0000858877-25-000111",
+   "report_date": "2025-07-26",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "CSCO",
+   "name": "CISCO SYSTEMS, INC.",
+   "cik": 858877,
+   "snapshot": 1,
+   "accession": "0000858877-26-000132",
+   "report_date": "2026-07-25",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "INTC",
+   "name": "INTEL CORP",
+   "cik": 50863,
+   "snapshot": 0,
+   "accession": "0000050863-25-000009",
+   "report_date": "2024-12-28",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "INTC",
+   "name": "INTEL CORP",
+   "cik": 50863,
+   "snapshot": 1,
+   "accession": "0000050863-26-000011",
+   "report_date": "2025-12-27",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "ADBE",
+   "name": "ADOBE INC.",
+   "cik": 796343,
+   "snapshot": 0,
+   "accession": "0000796343-25-000004",
+   "report_date": "2024-11-29",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "ADBE",
+   "name": "ADOBE INC.",
+   "cik": 796343,
+   "snapshot": 1,
+   "accession": "0000796343-26-000003",
+   "report_date": "2025-11-28",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "JNJ",
+   "name": "JOHNSON & JOHNSON",
+   "cik": 200406,
+   "snapshot": 0,
+   "accession": "0000200406-25-000038",
+   "report_date": "2024-12-29",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "JNJ",
+   "name": "JOHNSON & JOHNSON",
+   "cik": 200406,
+   "snapshot": 1,
+   "accession": "0000200406-26-000016",
+   "report_date": "2025-12-28",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "PFE",
+   "name": "PFIZER INC",
+   "cik": 78003,
+   "snapshot": 0,
+   "accession": "0000078003-25-000054",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "PFE",
+   "name": "PFIZER INC",
+   "cik": 78003,
+   "snapshot": 1,
+   "accession": "0000078003-26-000026",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "MRK",
+   "name": "Merck & Co., Inc.",
+   "cik": 310158,
+   "snapshot": 0,
+   "accession": "0001628280-25-007732",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "MRK",
+   "name": "Merck & Co., Inc.",
+   "cik": 310158,
+   "snapshot": 1,
+   "accession": "0000310158-26-000063",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "UNH",
+   "name": "UNITEDHEALTH GROUP INC",
+   "cik": 731766,
+   "snapshot": 0,
+   "accession": "0000731766-25-000063",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "UNH",
+   "name": "UNITEDHEALTH GROUP INC",
+   "cik": 731766,
+   "snapshot": 1,
+   "accession": "0000731766-26-000062",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "ABBV",
+   "name": "AbbVie Inc.",
+   "cik": 1551152,
+   "snapshot": 0,
+   "accession": "0001551152-25-000020",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "ABBV",
+   "name": "AbbVie Inc.",
+   "cik": 1551152,
+   "snapshot": 1,
+   "accession": "0001551152-26-000008",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "XOM",
+   "name": "EXXON MOBIL CORP",
+   "cik": 34088,
+   "snapshot": 0,
+   "accession": "0000034088-25-000010",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "XOM",
+   "name": "EXXON MOBIL CORP",
+   "cik": 34088,
+   "snapshot": 1,
+   "accession": "0000034088-26-000045",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "CVX",
+   "name": "CHEVRON CORP",
+   "cik": 93410,
+   "snapshot": 0,
+   "accession": "0000093410-25-000009",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "CVX",
+   "name": "CHEVRON CORP",
+   "cik": 93410,
+   "snapshot": 1,
+   "accession": "0000093410-26-000078",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "JPM",
+   "name": "JPMORGAN CHASE & CO",
+   "cik": 19617,
+   "snapshot": 0,
+   "accession": "0000019617-25-000270",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "JPM",
+   "name": "JPMORGAN CHASE & CO",
+   "cik": 19617,
+   "snapshot": 1,
+   "accession": "0001628280-26-008131",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "BAC",
+   "name": "BANK OF AMERICA CORP /DE/",
+   "cik": 70858,
+   "snapshot": 0,
+   "accession": "0000070858-25-000139",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "BAC",
+   "name": "BANK OF AMERICA CORP /DE/",
+   "cik": 70858,
+   "snapshot": 1,
+   "accession": "0000070858-26-000157",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "WMT",
+   "name": "Walmart Inc.",
+   "cik": 104169,
+   "snapshot": 0,
+   "accession": "0000104169-25-000021",
+   "report_date": "2025-01-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "WMT",
+   "name": "Walmart Inc.",
+   "cik": 104169,
+   "snapshot": 1,
+   "accession": "0000104169-26-000055",
+   "report_date": "2026-01-31",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "KO",
+   "name": "COCA COLA CO",
+   "cik": 21344,
+   "snapshot": 0,
+   "accession": "0000021344-25-000011",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "KO",
+   "name": "COCA COLA CO",
+   "cik": 21344,
+   "snapshot": 1,
+   "accession": "0001628280-26-010047",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "PEP",
+   "name": "PEPSICO INC",
+   "cik": 77476,
+   "snapshot": 0,
+   "accession": "0000077476-25-000007",
+   "report_date": "2024-12-28",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "PEP",
+   "name": "PEPSICO INC",
+   "cik": 77476,
+   "snapshot": 1,
+   "accession": "0000077476-26-000007",
+   "report_date": "2025-12-27",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "PG",
+   "name": "PROCTER & GAMBLE Co",
+   "cik": 80424,
+   "snapshot": 0,
+   "accession": "0000080424-25-000076",
+   "report_date": "2025-06-30",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "PG",
+   "name": "PROCTER & GAMBLE Co",
+   "cik": 80424,
+   "snapshot": 1,
+   "accession": "0000080424-26-000103",
+   "report_date": "2026-06-30",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "COST",
+   "name": "COSTCO WHOLESALE CORP /NEW",
+   "cik": 909832,
+   "snapshot": 0,
+   "accession": "0000909832-25-000101",
+   "report_date": "2025-08-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "COST",
+   "name": "COSTCO WHOLESALE CORP /NEW",
+   "cik": 909832,
+   "snapshot": 1,
+   "accession": "0000909832-26-000093",
+   "report_date": "2026-08-30",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "HD",
+   "name": "HOME DEPOT, INC.",
+   "cik": 354950,
+   "snapshot": 0,
+   "accession": "0000354950-25-000085",
+   "report_date": "2025-02-02",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "HD",
+   "name": "HOME DEPOT, INC.",
+   "cik": 354950,
+   "snapshot": 1,
+   "accession": "0001628280-26-019436",
+   "report_date": "2026-02-01",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "MCD",
+   "name": "MCDONALDS CORP",
+   "cik": 63908,
+   "snapshot": 0,
+   "accession": "0000063908-25-000012",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "MCD",
+   "name": "MCDONALDS CORP",
+   "cik": 63908,
+   "snapshot": 1,
+   "accession": "0000063908-26-000035",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "NKE",
+   "name": "NIKE, Inc.",
+   "cik": 320187,
+   "snapshot": 0,
+   "accession": "0000320187-25-000047",
+   "report_date": "2025-05-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "NKE",
+   "name": "NIKE, Inc.",
+   "cik": 320187,
+   "snapshot": 1,
+   "accession": "0000320187-26-000088",
+   "report_date": "2026-05-31",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "CAT",
+   "name": "CATERPILLAR INC",
+   "cik": 18230,
+   "snapshot": 0,
+   "accession": "0000018230-25-000008",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "CAT",
+   "name": "CATERPILLAR INC",
+   "cik": 18230,
+   "snapshot": 1,
+   "accession": "0000018230-26-000008",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "HON",
+   "name": "HONEYWELL INTERNATIONAL INC",
+   "cik": 773840,
+   "snapshot": 0,
+   "accession": "0000773840-25-000010",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "HON",
+   "name": "HONEYWELL INTERNATIONAL INC",
+   "cik": 773840,
+   "snapshot": 1,
+   "accession": "0000773840-26-000013",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "T",
+   "name": "AT&T INC.",
+   "cik": 732717,
+   "snapshot": 0,
+   "accession": "0000732717-25-000013",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "T",
+   "name": "AT&T INC.",
+   "cik": 732717,
+   "snapshot": 1,
+   "accession": "0000732717-26-000120",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "VZ",
+   "name": "VERIZON COMMUNICATIONS INC",
+   "cik": 732712,
+   "snapshot": 0,
+   "accession": "0000732712-25-000006",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "VZ",
+   "name": "VERIZON COMMUNICATIONS INC",
+   "cik": 732712,
+   "snapshot": 1,
+   "accession": "0000732712-26-000007",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "DIS",
+   "name": "Walt Disney Co",
+   "cik": 1744489,
+   "snapshot": 0,
+   "accession": "0001744489-25-000155",
+   "report_date": "2025-09-27",
+   "fiscal_year": "2025"
+  },
+  {
+   "ticker": "DIS",
+   "name": "Walt Disney Co",
+   "cik": 1744489,
+   "snapshot": 1,
+   "accession": "0001744489-26-000066",
+   "report_date": "2026-10-03",
+   "fiscal_year": "2026"
+  },
+  {
+   "ticker": "BA",
+   "name": "BOEING CO",
+   "cik": 12927,
+   "snapshot": 0,
+   "accession": "0000012927-25-000015",
+   "report_date": "2024-12-31",
+   "fiscal_year": "2024"
+  },
+  {
+   "ticker": "BA",
+   "name": "BOEING CO",
+   "cik": 12927,
+   "snapshot": 1,
+   "accession": "0001628280-26-004357",
+   "report_date": "2025-12-31",
+   "fiscal_year": "2025"
+  }
+ ],
+ "sha256": {
+  "corpus_v0.json": "30dd4046bd4272d03f385a9750425f6d4adc7c8949508a80cbccd80bfc9a1b4a",
+  "corpus_v1.json": "e2f0f610a7613702ea19aa5d0d9d089b290f0affe3c1b96881563b00745a22f8",
+  "gold.json": "945217b3af02fccdc6aecb70f54b5d52b7f0591cf247b4a544651e28884d18a2",
+  "filings.json": "0187a822cf47fc92603cf31627094ca3a34b4ddf7d2d02f08e802165cf8a97f6"
+ }
+}

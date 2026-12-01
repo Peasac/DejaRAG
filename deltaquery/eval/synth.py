@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from pydantic import BaseModel, ConfigDict
 
 from deltaquery.compiler.intent import Attribute, Comparison, Dimension, Intent, Task
+from deltaquery.domain import DEFAULT_DOMAIN, Domain
 from deltaquery.evidence.corpus import Corpus, SourceDocument
 
 DATASET_VERSION = "deltabench-synth-v1"
@@ -125,6 +126,21 @@ class World(BaseModel):
     names: tuple[str, ...]
     facts: dict[int, dict[str, Facts]]  # snapshot -> entity id -> facts
     changed_entities: frozenset[str]  # entity ids whose DR/pricing facts differ in v1
+
+    # Benchmark interface used by the runner (shared with eval/edgar_bench.EdgarWorld).
+    scope: ClassVar[str] = "bench"
+    domain: ClassVar[Domain] = DEFAULT_DOMAIN
+    dataset: ClassVar[str] = "deltabench-synth-v1"
+
+    @property
+    def meta(self) -> dict[str, Any]:
+        return {"dataset": self.dataset, "world_seed": self.seed}
+
+    def gold_slots(
+        self, snapshot: int, corpus: Corpus, intent: Intent, revoked: frozenset[str]
+    ) -> list[set[tuple[str, int, int]]]:
+        """Each gold passage is its own slot, so slot recall equals passage recall."""
+        return [{k} for k in sorted(gold_keys(self, corpus, intent, revoked))]
 
     @property
     def entity_ids(self) -> list[str]:
