@@ -6,6 +6,7 @@ python -m deltaquery.eval e2e --n 10 [--model M]        run e2e track (local Oll
 python -m deltaquery.eval report LOG [--run-id ID]      regenerate a report from a log
 python -m deltaquery.eval paraphrase-sheet --seq-seed 29 [--n 40] [--k 15] [--out PATH]
 python -m deltaquery.eval compile --texts SHEET ...     compile track on reworded messages
+python -m deltaquery.eval edgar-probe                   EDGAR feasibility (needs SEC_USER_AGENT)
 """
 
 from __future__ import annotations
@@ -87,6 +88,7 @@ def main() -> None:
     ps.add_argument("--world-seed", type=int, default=7)
     ps.add_argument("--seq-seed", type=int, default=29)
     ps.add_argument("--out", type=Path, default=Path("bench") / "paraphrase-v1" / "sheet.md")
+    sub.add_parser("edgar-probe")
     r = sub.add_parser("report")
     r.add_argument("log", type=Path)
     r.add_argument("--run-id")
@@ -94,6 +96,12 @@ def main() -> None:
 
     if args.cmd == "generate":
         generate(args.n, args.world_seed, args.seq_seed)
+        return
+    if args.cmd == "edgar-probe":
+        from deltaquery.eval.edgar_probe import run_probe
+
+        rep = asyncio.run(run_probe(Path("data") / "edgar" / "probe.json"))
+        print(json.dumps(rep["summary"], indent=1))
         return
     if args.cmd == "report":
         out = args.log.with_name(f"report-{args.run_id or 'latest'}.md")
