@@ -12,6 +12,7 @@ comparison; it says little about retrieval quality on real documents.
 from __future__ import annotations
 
 import random
+import re
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
@@ -132,9 +133,16 @@ class World(BaseModel):
     domain: ClassVar[Domain] = DEFAULT_DOMAIN
     dataset: ClassVar[str] = "deltabench-synth-v1"
 
+    entity_aliases: ClassVar[None] = None  # synthetic messages use the entity ids
+
     @property
     def meta(self) -> dict[str, Any]:
         return {"dataset": self.dataset, "world_seed": self.seed}
+
+    def fact_patterns(self, snapshot: int, intent: Intent) -> list[re.Pattern[str]]:
+        from deltaquery.eval.runner import _synth_fact_patterns
+
+        return _synth_fact_patterns(self, snapshot, intent)
 
     def gold_slots(
         self, snapshot: int, corpus: Corpus, intent: Intent, revoked: frozenset[str]

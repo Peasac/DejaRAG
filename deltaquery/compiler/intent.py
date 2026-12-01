@@ -121,6 +121,17 @@ def intent_json_schema(entities: Iterable[str], domain: Domain = DEFAULT_DOMAIN)
         defs[title] = {"enum": list(values), "title": title, "type": "string"}
     schema["properties"]["dimensions"]["items"] = {"$ref": "#/$defs/Dimension"}
     defs["Constraint"]["properties"]["attribute"] = {"$ref": "#/$defs/Attribute"}
+    if not domain.attribute_names:
+        # No constrainable attributes: an empty enum is invalid for constrained decoding, so
+        # the schema admits no constraints at all.
+        for name in ("Attribute", "Comparison", "Constraint"):
+            defs.pop(name)
+        schema["properties"]["constraints"] = {
+            "default": [],
+            "maxItems": 0,
+            "title": "Constraints",
+            "type": "array",
+        }
     schema["$defs"] = dict(sorted(defs.items()))
     return schema
 

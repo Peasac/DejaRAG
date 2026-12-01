@@ -25,10 +25,8 @@ from deltaquery.compiler.intent import Attribute, Dimension, Intent
 from deltaquery.domain import Domain
 from deltaquery.eval.synth import (
     DATASET_VERSION,
-    SCOPE,
     Sequence,
     World,
-    gold_keys,
 )
 from deltaquery.eval.systems import (
     PRINCIPAL,
@@ -97,6 +95,19 @@ class Bench(Protocol):
     def gold_slots(
         self, snapshot: int, corpus: Corpus, intent: Intent, revoked: frozenset[str]
     ) -> list[set[tuple[str, int, int]]]: ...
+
+
+class E2EBench(Bench, Protocol):
+    """A benchmark the end-to-end track can run: adds the compiler's entity vocabulary
+    (with optional aliases) and patterns that grade answer text."""
+
+    @property
+    def entity_ids(self) -> list[str]: ...
+
+    @property
+    def entity_aliases(self) -> dict[str, tuple[str, ...]] | None: ...
+
+    def fact_patterns(self, snapshot: int, intent: Intent) -> list[re.Pattern[str]]: ...
 
 
 async def run_oracle(
@@ -191,6 +202,10 @@ async def run_oracle(
 
 
 def fact_patterns(world: World, snapshot: int, intent: Intent) -> list[re.Pattern[str]]:
+    return world.fact_patterns(snapshot, intent)
+
+
+def _synth_fact_patterns(world: World, snapshot: int, intent: Intent) -> list[re.Pattern[str]]:
     pats: list[re.Pattern[str]] = []
     for e in intent.entities:
         f = world.facts[snapshot][e]
@@ -213,12 +228,23 @@ def fact_patterns(world: World, snapshot: int, intent: Intent) -> list[re.Patter
 
 
 async def run_e2e(
-    world: World,
+    world: E2EBench,
     sequences: Seq[Sequence],
     llm: StructuredLLM,
     out_path: Path,
+    *,
+    embedder: Embedder | None = None,
+    planner_variant: str | None = None,
 ) -> str:
-    env = await Env.create({0: world.corpus(0), 1: world.corpus(1)}, SCOPE)
+    """`planner_variant` None = the library-default planner (what a deployment runs)."""
+    scope = world.scope
+    env = await Env.create(
+        {0: world.corpus(0), 1: world.corpus(1)},
+        scope,
+        planner_variant,
+        domain=world.domain,
+        embedder=embedder,
+    )
     run_id = "e2e-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
     out_path.parent.mkdir(parents=True, exist_ok=True)
     entities = world.entity_ids
@@ -226,19 +252,21 @@ async def run_e2e(
         meta = {
             "run_id": run_id,
             "track": "e2e",
-            "dataset": DATASET_VERSION,
+            **world.meta,
             "model": llm.model_version,
+            "embedder": env.embedder.model_version,
+            "planner_variant": planner_variant or "default",
             "n_sequences": len(sequences),
         }
         f.write(json.dumps({"meta": meta}) + "\n")
         for seq in sequences:
-            policy = new_policy(SCOPE)
+            policy = new_policy(scope)
             snapshot = 0
             store = EvidenceStore(":memory:")
             executor = Executor(store, env.operators(), policy)
             gen = AnswerGenerator(llm, SpanResolver(env.snapshots[0].passages))
             session = Session(
-                IntentCompiler(llm, entities),
+                IntentCompiler(llm, entities, domain=world.domain, aliases=world.entity_aliases),
                 env.snapshots[0].planner,
                 executor,
                 principal=PRINCIPAL,
@@ -250,8 +278,8 @@ async def run_e2e(
                     session.planner = env.snapshots[snapshot].planner
                     gen.resolver = SpanResolver(env.snapshots[snapshot].passages)
                 if step.event and "revoke" in step.event:
-                    policy.revoke_source(SCOPE, step.event["revoke"])
-                gold_intent = Intent.model_validate(step.intent)
+                    policy.revoke_source(scope, step.event["revoke"])
+                gold_intent = Intent.model_validate(step.intent, context={"domain": world.domain})
                 row: dict[str, Any] = {
                     "run_id": run_id,
                     "seq": seq.id,
@@ -268,11 +296,14 @@ async def run_e2e(
                     row |= {"error": f"{type(exc).__name__}: {str(exc)[:300]}"}
                     f.write(json.dumps(row) + "\n")
                     continue
-                revoked = policy.revoked_sources(SCOPE)
-                gold = gold_keys(world, env.snapshots[snapshot].corpus, gold_intent, revoked)
+                revoked = policy.revoked_sources(scope)
+                slots = world.gold_slots(
+                    snapshot, env.snapshots[snapshot].corpus, gold_intent, revoked
+                )
+                gold = set().union(*slots) if slots else set()
                 ans = turn.answer
                 cites = [c for s in (ans.sentences if ans else ()) for c in s.citations]
-                pats = fact_patterns(world, snapshot, gold_intent)
+                pats = world.fact_patterns(snapshot, gold_intent)
                 text = ans.text if ans and not ans.abstained else ""
                 row |= {
                     "pred_intent": turn.intent.model_dump(mode="json"),
