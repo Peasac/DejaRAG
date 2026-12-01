@@ -5,6 +5,7 @@ description = "Dependency-aware incremental retrieval runtime (research prototyp
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
+    "numpy>=1.26",
     "pydantic>=2.6",
     "uvicorn>=0.30",
 ]

@@ -48,7 +48,7 @@ from deltaquery.operators.base import ExecutionContext, Operator
 from deltaquery.operators.bm25 import BM25Index, BM25Operator, BM25Params
 from deltaquery.operators.coverage import ClaimCheckOperator
 from deltaquery.operators.dense import DenseIndex, DenseOperator, DenseParams
-from deltaquery.operators.embedding import HashingEmbedder, l2_normalize
+from deltaquery.operators.embedding import Embedder, HashingEmbedder, l2_normalize
 from deltaquery.operators.fusion import RRFOperator, RRFParams
 from deltaquery.operators.merge import MergeOperator
 from deltaquery.runtime.executor import Executor, NodeStatus
@@ -74,7 +74,7 @@ class Env:
 
     snapshots: dict[int, Snapshot]
     scope: str
-    embedder: HashingEmbedder = field(default_factory=HashingEmbedder)
+    embedder: Embedder = field(default_factory=HashingEmbedder)
     domain: Domain = DEFAULT_DOMAIN
 
     @classmethod
@@ -84,16 +84,17 @@ class Env:
         scope: str,
         planner_variant: str = "A",
         domain: Domain = DEFAULT_DOMAIN,
+        embedder: Embedder | None = None,
     ) -> Env:
         overrides: dict[str, Any] = dict(PLANNER_VARIANTS[planner_variant], domain=domain)
         if domain is not DEFAULT_DOMAIN:
             overrides.pop("dimension_queries", None)  # variant B/D queries are cloud-only
         snaps: dict[int, Snapshot] = {}
-        embedder = HashingEmbedder()
+        embedder = embedder or HashingEmbedder()
         for k, corpus in corpora.items():
             ps = PassageSet(corpus)
             bm25 = BM25Index(ps)
-            dense = await DenseIndex.build(ps, embedder)
+            dense = await DenseIndex.build(ps, embedder, timeout_s=600)
             planner = Planner(
                 PlannerConfig(bm25=bm25, dense=dense, access_scope=scope, **overrides)
             )
