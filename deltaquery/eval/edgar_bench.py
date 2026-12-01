@@ -54,7 +54,7 @@ COMPANIES: dict[str, int] = {
 
 FINANCE = Domain(
     name="finance",
-    version="1",
+    version="2",  # v2: label patterns for the row-label rerank (Phase 17)
     entity_noun="public companies",
     entity_short="companies",
     topics=(
@@ -62,33 +62,66 @@ FINANCE = Domain(
             "revenue",
             "total revenue revenues net sales",
             (r"\brevenues?\b", r"\bsales\b", r"\btop[\s-]?line\b"),
+            label_patterns=(
+                r"(?:total\s+)?(?:net\s+)?(?:revenues?|sales)(?:,\s*net)?",
+                r"(?:total\s+)?(?:net\s+)?sales\s+and\s+(?:other\s+)?(?:operating\s+)?revenues?",
+                r"sales\s+to\s+customers",
+            ),
         ),
         TopicSpec(
             "net_income",
             "net income",
             (r"net\s+income", r"\bnet\s+(?:profit|earnings)\b", r"\bbottom[\s-]?line\b"),
+            label_patterns=(
+                r"net\s+(?:income|earnings)(?:\s*\(loss\))?(?:\s+attributable\s+to\s+.+)?",
+            ),
         ),
         TopicSpec(
             "operating_income",
             "operating income",
             (r"operating\s+(?:income|profit)", r"\bebit\b"),
+            label_patterns=(r"(?:total\s+)?operating\s+(?:income|profit)(?:\s*\(loss\))?",),
         ),
-        TopicSpec("total_assets", "total assets", (r"\bassets\b",)),
-        TopicSpec("cash", "cash and cash equivalents", (r"\bcash\b",)),
+        TopicSpec(
+            "total_assets",
+            "total assets",
+            (r"\bassets\b",),
+            label_patterns=(r"total\s+assets",),
+        ),
+        TopicSpec(
+            "cash",
+            "cash and cash equivalents",
+            (r"\bcash\b",),
+            label_patterns=(
+                r"cash\s+and\s+cash\s+equivalents(?:,?\s+(?:at\s+)?end\s+of\s+(?:the\s+)?"
+                r"(?:year|period))?",
+            ),
+        ),
         TopicSpec(
             "rnd_expense",
             "research and development expense",
             (r"\br\s*&\s*d\b", r"research\s+and\s+development"),
+            label_patterns=(r"research,?\s+(?:and|&)\s+development(?:\s+expenses?)?",),
         ),
-        TopicSpec("long_term_debt", "long-term debt", (r"long[\s-]+term\s+debt", r"\bdebt\b")),
+        TopicSpec(
+            "long_term_debt",
+            "long-term debt",
+            (r"long[\s-]+term\s+debt", r"\bdebt\b"),
+            label_patterns=(r"(?:total\s+)?long[\s-]+term\s+debt\b.*",),
+        ),
         TopicSpec(
             "eps_diluted",
             "diluted earnings per share",
             (r"\beps\b", r"per\s+share"),
+            label_patterns=(
+                r"diluted(?:\s+(?:net\s+)?(?:earnings|income)\s+per\s+(?:common\s+)?share.*)?",
+                r"(?:net\s+)?(?:earnings|income)\s+per\s+(?:common\s+)?share\W*diluted.*",
+            ),
         ),
     ),
     attributes=(),
 )
+
 assert set(FINANCE.topic_names) == set(METRICS)
 
 _ITEM = re.compile(r"^item\s+(\d{1,2})([a-c])?\s*(?:[.:|\-\u2013\u2014]|$)", re.I)
