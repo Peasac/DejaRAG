@@ -51,6 +51,7 @@ from deltaquery.operators.dense import DenseIndex, DenseOperator, DenseParams
 from deltaquery.operators.embedding import Embedder, HashingEmbedder, l2_normalize
 from deltaquery.operators.fusion import RRFOperator, RRFParams
 from deltaquery.operators.merge import MergeOperator
+from deltaquery.operators.rerank import LabelRerankOperator
 from deltaquery.runtime.executor import Executor, NodeStatus
 from deltaquery.runtime.models import Node, Plan
 
@@ -113,6 +114,7 @@ class Env:
                 BM25Operator(s.bm25),
                 DenseOperator(s.dense),
                 ClaimCheckOperator(s.passages, self.domain),
+                LabelRerankOperator(s.passages, self.domain),
             ]
         return ops
 

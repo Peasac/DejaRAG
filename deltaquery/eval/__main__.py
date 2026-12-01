@@ -66,7 +66,7 @@ def main() -> None:
     o.add_argument("--n", type=int, default=300)
     o.add_argument("--trials", type=int, default=3)
     o.add_argument("--warm", action="store_true")
-    o.add_argument("--planner", default="A", choices=["A", "B", "C", "D"])
+    o.add_argument("--planner", default="A", choices=["A", "B", "C", "D", "R1", "R2", "R3"])
     o.add_argument("--split", default="all", choices=["all", "dev", "test"])
     o.add_argument("--systems", nargs="*")
     o.add_argument("--world-seed", type=int, default=7)

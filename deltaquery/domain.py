@@ -26,6 +26,9 @@ class TopicSpec:
     query: str  # retrieval query template used by the planner
     keywords: tuple[str, ...]  # regexes over the casefolded message (grounding)
     ttl_s: int | None = None  # retrieval expires after this long even on an unchanged snapshot
+    # Regexes (full match, case-insensitive) for a table row's first cell that names this
+    # topic's own line item; enables the `label_rerank` final stage. Empty = no rerank.
+    label_patterns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

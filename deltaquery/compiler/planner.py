@@ -22,6 +22,7 @@ from deltaquery.operators.bm25 import BM25Index, BM25Params
 from deltaquery.operators.coverage import ClaimCheckParams
 from deltaquery.operators.dense import DenseIndex, DenseParams
 from deltaquery.operators.fusion import RRFParams
+from deltaquery.operators.rerank import LabelRerankParams
 from deltaquery.runtime.models import FreshnessPolicy, Node, Plan
 
 PLANNER_VERSION = "hybrid-template-v1"
@@ -44,6 +45,10 @@ PLANNER_VARIANTS: dict[str, dict[str, object]] = {
     "B": {"dimension_queries": DIMENSION_QUERIES_V2, "fused_k": 3},
     "C": {"fused_k": 5},
     "D": {"dimension_queries": DIMENSION_QUERIES_V2, "fused_k": 5},
+    # Phase 17 (pre-registered, EDGAR): deeper candidate pools and a row-label rerank.
+    "R1": {"candidates_k": 30, "fused_k": 5},
+    "R2": {"candidates_k": 30, "fused_k": 10},
+    "R3": {"candidates_k": 30, "fused_k": 5, "rerank_pool": 30},
 }
 ATTRIBUTE_QUERIES: dict[str, str] = {a.name: a.query for a in DEFAULT_DOMAIN.attributes}
 OUTPUT_ID = "answer_evidence"
@@ -57,6 +62,9 @@ class PlannerConfig:
     candidates_k: int = 5
     # 5 = planner variant C, selected under the Phase 7 pre-registration (was 3 = variant A).
     fused_k: int = 5
+    # When set, topic branches whose domain topic has label patterns fuse to `rerank_pool`
+    # candidates and a `label_rerank` node keeps `fused_k`. None = no rerank stage.
+    rerank_pool: int | None = None
     # Topic queries, attribute queries and TTLs default to the domain's; the two overrides
     # exist for planner variants.
     domain: Domain = DEFAULT_DOMAIN
@@ -94,6 +102,7 @@ class Planner:
         query: str,
         max_age_s: int | None = None,
         gate: str | None = None,
+        topic: str | None = None,
     ) -> list[Node]:
         c = self.c
         common: dict[str, Any] = {
@@ -130,17 +139,36 @@ class Planner:
             **common,
             **fresh,
         )
+        pool = c.rerank_pool
+        if pool is None or topic is None or not c.domain.topic(topic).label_patterns:
+            pool = None
         fused = Node(
-            id=base,
+            id=base if pool is None else f"{base}__fused",
             operator="rrf",
-            canonical_parameters=RRFParams(k=c.rrf_k, top_k=c.fused_k).model_dump(mode="json"),
+            canonical_parameters=RRFParams(
+                k=c.rrf_k, top_k=c.fused_k if pool is None else pool
+            ).model_dump(mode="json"),
             input_ids=(lex.id, dense.id),
             source_snapshot=None,
             index_version=None,
             model_version=None,
             **common,
         )
-        return [lex, dense, fused]
+        if pool is None or topic is None:
+            return [lex, dense, fused]
+        ranked = Node(
+            id=base,
+            operator="label_rerank",
+            canonical_parameters=LabelRerankParams(topic=topic, top_k=c.fused_k).model_dump(
+                mode="json"
+            ),
+            input_ids=(fused.id,),
+            source_snapshot=c.bm25.passages.source_snapshot,
+            index_version=c.bm25.passages.version,
+            model_version=None,
+            **common,
+        )
+        return [lex, dense, fused, ranked]
 
     def _claim_check(self, node_id: str, attr: str, inputs: list[str]) -> Node:
         c = self.c
@@ -178,7 +206,9 @@ class Planner:
             branches: list[str] = []
             for dim in intent.dimensions:
                 base = f"{e}__{dim}"
-                nodes += self._retrieval(base, entity, self._topic_q[dim], self._ttl.get(dim))
+                nodes += self._retrieval(
+                    base, entity, self._topic_q[dim], self._ttl.get(dim), topic=dim
+                )
                 branches.append(base)
             topic_branches = list(branches)
             for attr in attributes:
