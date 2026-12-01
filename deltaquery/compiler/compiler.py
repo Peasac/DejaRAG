@@ -13,7 +13,7 @@ the model. A fresh question that names no provider fails with CompileError.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from pydantic import ValidationError
@@ -64,13 +64,17 @@ class CompileResult:
     grounding_notes: tuple[str, ...] = ()
 
 
-def build_user_prompt(text: str, prior: Intent | None, entities: Iterable[str]) -> str:
+def build_user_prompt(
+    text: str,
+    prior: Intent | None,
+    entities: Iterable[str],
+    aliases: Mapping[str, Sequence[str]] | None = None,
+) -> str:
     prev = "none" if prior is None else json.dumps(prior.model_dump(mode="json"), sort_keys=True)
-    return (
-        f"Allowed entities: {', '.join(sorted(entities))}\n"
-        f"PREVIOUS INTENT: {prev}\n"
-        f"NEW MESSAGE: {text}"
-    )
+    names = sorted(entities)
+    if aliases is not None:  # "aapl (Apple)": the model must output the id
+        names = [f"{e} ({', '.join(aliases[e])})" if aliases.get(e) else e for e in names]
+    return f"Allowed entities: {', '.join(names)}\nPREVIOUS INTENT: {prev}\nNEW MESSAGE: {text}"
 
 
 class IntentCompiler:
@@ -83,9 +87,11 @@ class IntentCompiler:
         max_attempts: int = 2,
         grounding: bool = True,
         domain: Domain = DEFAULT_DOMAIN,
+        aliases: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
         self.llm = llm
         self.entities = frozenset(entities)
+        self.aliases = aliases
         self.timeout_s = timeout_s
         self.max_attempts = max_attempts
         self.grounding = grounding
@@ -124,13 +130,13 @@ class IntentCompiler:
         return intent, g.notes
 
     async def compile(self, text: str, prior: Intent | None = None) -> CompileResult:
-        m = mentions(text, self.entities, self.domain) if self.grounding else None
+        m = mentions(text, self.entities, self.domain, self.aliases) if self.grounding else None
         if m is not None and m.empty:
             if prior is None:
                 raise CompileError(f"message names no provider, topic or attribute: {text!r}"[:300])
             # Nothing to change: carry the prior intent forward, no model call.
             return self._result(prior, prior, 0, ("carried forward: no slot named",))
-        user = build_user_prompt(text, prior, self.entities)
+        user = build_user_prompt(text, prior, self.entities, self.aliases)
         errors: list[str] = []
         for attempt in range(1, self.max_attempts + 1):
             try:

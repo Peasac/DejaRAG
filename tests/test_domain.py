@@ -140,3 +140,21 @@ def test_domain_fingerprint_tracks_every_field() -> None:
     assert changed.fingerprint != DB.fingerprint
     with pytest.raises(ValueError):
         Domain("d", "1", "xs", "xs", (TopicSpec("a", "q", ()), TopicSpec("a", "q", ())), ())
+
+
+def test_schema_for_a_domain_without_attributes_has_no_empty_enums() -> None:
+    from deltaquery.eval.edgar_bench import FINANCE
+
+    schema = intent_json_schema({"aapl", "msft"}, FINANCE)
+    assert schema["properties"]["constraints"]["maxItems"] == 0
+    assert set(schema["$defs"]) == {"Dimension", "Task"}
+
+    def enums(x: object) -> list[list[object]]:
+        if isinstance(x, dict):
+            found = [x["enum"]] if "enum" in x else []
+            return found + [e for v in x.values() for e in enums(v)]
+        if isinstance(x, list):
+            return [e for v in x for e in enums(v)]
+        return []
+
+    assert all(enums(schema)) and enums(schema)

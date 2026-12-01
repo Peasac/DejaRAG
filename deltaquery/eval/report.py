@@ -226,6 +226,9 @@ def render_e2e(meta: dict[str, Any], rows: list[dict[str, Any]]) -> str:
     ok = [r for r in rows if "error" not in r]
     w(f"# DeltaBench e2e report: {meta['run_id']}\n")
     w(
+        f"Dataset `{meta.get('dataset', 'deltabench-synth-v1')}`, "
+        f"embedder `{meta.get('embedder', 'hashing')}`, "
+        f"planner {meta.get('planner_variant', 'A')}. "
         f"Model `{meta['model']}`, {meta['n_sequences']} sequences, {len(rows)} turns "
         f"({len(rows) - len(ok)} failed to compile or were superseded). Single run; "
         "temperature 0. Compiler errors propagate (later turns revise the committed intent).\n"

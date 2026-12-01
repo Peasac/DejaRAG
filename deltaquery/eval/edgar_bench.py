@@ -52,6 +52,23 @@ COMPANIES: dict[str, int] = {
     "T": 732717, "VZ": 732712, "DIS": 1744489, "BA": 12927,
 }  # fmt: skip
 
+# How people name the companies in a message (grounding matches only these, never tickers).
+# Written by hand, reviewed once; the first alias is used in generated message text.
+ALIASES: dict[str, tuple[str, ...]] = {
+    "aapl": ("Apple",), "msft": ("Microsoft",), "nvda": ("Nvidia",), "amzn": ("Amazon",),
+    "googl": ("Alphabet", "Google"), "meta": ("Meta Platforms", "Meta", "Facebook"),
+    "orcl": ("Oracle",), "csco": ("Cisco",), "intc": ("Intel",), "adbe": ("Adobe",),
+    "jnj": ("Johnson & Johnson", "J&J"), "pfe": ("Pfizer",), "mrk": ("Merck",),
+    "unh": ("UnitedHealth", "United Health"), "abbv": ("AbbVie",),
+    "xom": ("ExxonMobil", "Exxon Mobil", "Exxon"), "cvx": ("Chevron",),
+    "jpm": ("JPMorgan", "JPMorgan Chase", "JP Morgan"), "bac": ("Bank of America", "BofA"),
+    "wfc": ("Wells Fargo",), "wmt": ("Walmart",), "ko": ("Coca-Cola", "Coke"),
+    "pep": ("PepsiCo", "Pepsi"), "pg": ("Procter & Gamble", "P&G"), "cost": ("Costco",),
+    "hd": ("Home Depot",), "mcd": ("McDonald's", "McDonalds", "McDonald\u2019s"),
+    "nke": ("Nike",), "cat": ("Caterpillar",), "hon": ("Honeywell",), "t": ("AT&T",),
+    "vz": ("Verizon",), "dis": ("Disney", "Walt Disney"), "ba": ("Boeing",),
+}  # fmt: skip
+
 FINANCE = Domain(
     name="finance",
     version="2",  # v2: label patterns for the row-label rerank (Phase 17)
@@ -195,7 +212,7 @@ def build_filing(
     html: str,
     facts: dict[str, Any],
     context: bool,
-) -> tuple[list[SourceDocument], dict[str, list[list[Any]]]]:
+) -> tuple[list[SourceDocument], dict[str, list[list[Any]]], dict[str, list[str]]]:
     """Source documents (one per section) and gold {metric: [[source_id, passage index]]}."""
     blocks = extract_blocks(html)
     contexts = parse_contexts(html)
@@ -220,6 +237,7 @@ def build_filing(
         for j, i in enumerate(idxs):
             where[i] = (sid, j)
     gold: dict[str, list[list[Any]]] = {}
+    shown: dict[str, list[str]] = {}  # the figure as the filing displays it, for answer grading
     for metric, concepts in METRICS.items():
         api = _api_value(facts, concepts, f)
         if api is None:
@@ -239,7 +257,19 @@ def build_filing(
         )
         if hits:
             gold[metric] = [list(h) for h in hits]
-    return docs, gold
+            shown[metric] = sorted(
+                {
+                    tf.text
+                    for b in blocks
+                    for tf in b.facts
+                    if tf.concept in names
+                    and tf.context in contexts
+                    and _period_ok(metric, contexts[tf.context], f.report_date)
+                    and tf.value is not None
+                    and abs(tf.value - api) <= max(1.0, abs(api) * 1e-6)
+                }
+            )
+    return docs, gold, shown
 
 
 async def build(root: Path = BUILD_ROOT, context: bool = True) -> dict[str, Any]:
@@ -247,6 +277,7 @@ async def build(root: Path = BUILD_ROOT, context: bool = True) -> dict[str, Any]
     e = Edgar()
     corpora: dict[int, list[dict[str, Any]]] = {0: [], 1: []}
     gold: dict[str, dict[str, dict[str, list[list[Any]]]]] = {"0": {}, "1": {}}
+    values: dict[str, dict[str, dict[str, list[str]]]] = {"0": {}, "1": {}}
     records: list[dict[str, Any]] = []
     skipped: dict[str, str] = {}
     for ticker, cik in COMPANIES.items():
@@ -266,7 +297,8 @@ async def build(root: Path = BUILD_ROOT, context: bool = True) -> dict[str, Any]
             skipped[ticker] = "no tagged gold in one snapshot (financials not in primary doc?)"
             continue
         for snap, f in filings.items():
-            docs, g = built[snap]
+            docs, g, shown = built[snap]
+            values[str(snap)][ticker.lower()] = shown
             corpora[snap] += [d.model_dump(mode="json") for d in docs]
             gold[str(snap)][ticker.lower()] = g
             records.append(
@@ -281,6 +313,7 @@ async def build(root: Path = BUILD_ROOT, context: bool = True) -> dict[str, Any]
         "corpus_v0.json": corpora[0],
         "corpus_v1.json": corpora[1],
         "gold.json": gold,
+        "values.json": values,
         "filings.json": records,
     }
     for fname, obj in files.items():
@@ -310,11 +343,16 @@ class EdgarWorld:
         self.root = root
         self.manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
         self.gold = json.loads((root / "gold.json").read_text(encoding="utf-8"))
+        vpath = root / "values.json"
+        self.values = json.loads(vpath.read_text(encoding="utf-8")) if vpath.exists() else {}
         self._corpus: dict[int, Corpus] = {}
         self.names = {
             r["ticker"].lower(): r["name"] for r in self.manifest["filings"] if r["snapshot"] == 1
         }
         self.entity_ids = sorted(self.names)
+        self.entity_aliases: dict[str, tuple[str, ...]] | None = {
+            e: ALIASES[e] for e in self.entity_ids
+        }
         self.available: dict[str, list[str]] = {
             e: sorted(set(self.gold["0"].get(e, {})) & set(self.gold["1"].get(e, {})))
             for e in self.entity_ids
@@ -326,6 +364,21 @@ class EdgarWorld:
 
     def name_of(self, entity_id: str) -> str:
         return self.names[entity_id]
+
+    def short_name(self, entity_id: str) -> str:
+        return ALIASES[entity_id][0]
+
+    def fact_patterns(self, snapshot: int, intent: Intent) -> list[re.Pattern[str]]:
+        """One pattern per (company, metric) slot: the figure as displayed in the filing,
+        commas optional (e.g. 416,161 or 416161). Strict: '$416.2 billion' does not count."""
+        pats: list[re.Pattern[str]] = []
+        for e in intent.entities:
+            for m in intent.dimensions:
+                shown = self.values.get(str(snapshot), {}).get(e, {}).get(m, [])
+                alts = sorted({_number_regex(x) for x in shown if _number_regex(x)})
+                if alts:
+                    pats.append(re.compile(r"(?<![\d.,])(?:" + "|".join(alts) + r")(?![\d])"))
+        return pats
 
     def corpus(self, snapshot: int) -> Corpus:
         if snapshot not in self._corpus:
@@ -357,6 +410,16 @@ class EdgarWorld:
 
     def gold_sources(self, snapshot: int, entity: str, metric: str) -> list[str]:
         return sorted({sid for sid, _ in self.gold[str(snapshot)].get(entity, {}).get(metric, [])})
+
+
+def _number_regex(shown: str) -> str:
+    digits = shown.replace("$", "").strip()
+    if not re.fullmatch(r"\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?", digits):
+        return ""
+    whole, _, frac = digits.partition(".")
+    groups = whole.split(",")
+    body = groups[0] + "".join(",?" + g for g in groups[1:])
+    return body + (r"\." + frac if frac else "")
 
 
 # -- sequences ------------------------------------------------------------------------------
@@ -395,7 +458,7 @@ def generate_sequences(world: EdgarWorld, n: int = 200, seed: int = 11) -> list[
         raise RuntimeError("no company pair shares a metric")
 
     def ask(it: Intent) -> str:
-        names = " and ".join(world.name_of(e) for e in it.entities)
+        names = " and ".join(world.short_name(e) for e in it.entities)
         return f"Compare {names} on {', '.join(_label(d) for d in it.dimensions)}"
 
     for i in range(n):
@@ -430,18 +493,18 @@ def generate_sequences(world: EdgarWorld, n: int = 200, seed: int = 11) -> list[
                     continue
                 new = rng.choice(cands)
                 es = [new if e == old else e for e in es]
-                text = f"Replace {world.name_of(old)} with {world.name_of(new)}"
+                text = f"Replace {world.short_name(old)} with {world.short_name(new)}"
             elif kind == "add_entity":
                 cands = [e for e in pool if e not in es and ok([e], dims)]
                 if not cands:
                     continue
                 new = rng.choice(cands)
                 es.append(new)
-                text = f"Also include {world.name_of(new)}"
+                text = f"Also include {world.short_name(new)}"
             elif kind == "remove_entity":
                 old = rng.choice(es)
                 es.remove(old)
-                text = f"Drop {world.name_of(old)}"
+                text = f"Drop {world.short_name(old)}"
             elif kind == "add_dimension":
                 cands = [d for d in FINANCE.topic_names if d not in dims and ok(es, [d])]
                 if not cands:

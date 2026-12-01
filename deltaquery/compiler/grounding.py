@@ -23,7 +23,7 @@ misses should be added as fixtures.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from deltaquery.compiler.intent import Constraint, Intent, Task
@@ -55,9 +55,29 @@ def _entity_pattern(entity_id: str) -> str:
     return r"\b" + body + r"\b"
 
 
-def mentions(text: str, vocabulary: Iterable[str], domain: Domain = DEFAULT_DOMAIN) -> Mentions:
+def _alias_pattern(alias: str) -> str:
+    # Names like "AT&T" or "McDonald's" end in non-word characters, where \b would not fit.
+    body = r"[-\s]+".join(re.escape(part) for part in alias.casefold().split())
+    return r"(?<!\w)" + body + r"(?!\w)"
+
+
+def mentions(
+    text: str,
+    vocabulary: Iterable[str],
+    domain: Domain = DEFAULT_DOMAIN,
+    aliases: Mapping[str, Sequence[str]] | None = None,
+) -> Mentions:
+    """With `aliases`, an entity is mentioned only by one of its aliases (e.g. "Apple" for
+    "aapl"), never by its id: ids such as tickers ("t", "ko") collide with ordinary words."""
     t = text.casefold()
-    ents = frozenset(e for e in vocabulary if re.search(_entity_pattern(e), t))
+    if aliases is None:
+        ents = frozenset(e for e in vocabulary if re.search(_entity_pattern(e), t))
+    else:
+        ents = frozenset(
+            e
+            for e in vocabulary
+            if any(re.search(_alias_pattern(a), t) for a in aliases.get(e, ()))
+        )
     dims = frozenset(x.name for x in domain.topics if _has(t, x.keywords))
     attrs = frozenset(x.name for x in domain.attributes if _has(t, x.keywords))
     return Mentions(ents, dims, attrs)

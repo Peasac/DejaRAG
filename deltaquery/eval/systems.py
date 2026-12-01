@@ -83,11 +83,13 @@ class Env:
         cls,
         corpora: dict[int, Corpus],
         scope: str,
-        planner_variant: str = "A",
+        planner_variant: str | None = "A",
         domain: Domain = DEFAULT_DOMAIN,
         embedder: Embedder | None = None,
     ) -> Env:
-        overrides: dict[str, Any] = dict(PLANNER_VARIANTS[planner_variant], domain=domain)
+        """`planner_variant` None = library-default PlannerConfig."""
+        variant = {} if planner_variant is None else PLANNER_VARIANTS[planner_variant]
+        overrides: dict[str, Any] = dict(variant, domain=domain)
         if domain is not DEFAULT_DOMAIN:
             overrides.pop("dimension_queries", None)  # variant B/D queries are cloud-only
         snaps: dict[int, Snapshot] = {}
