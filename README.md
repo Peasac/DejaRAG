@@ -6,8 +6,27 @@ revises the question ("replace Azure with GCP", "only RPO of zero", "also compar
 reuses only the evidence that is provably still valid: correct under source updates,
 permission revocations and freshness limits.
 
-Status: research prototype. All results below are on a **synthetic** benchmark; nothing here
-claims novelty or real-world performance. Full design and decision log: [`project.md`](project.md).
+Status: research prototype, evaluated on a synthetic benchmark and on real SEC 10-K filings;
+nothing here claims novelty. Full design and decision log: [`project.md`](project.md).
+
+## Results on real SEC filings (DeltaBench-EDGAR)
+
+A benchmark built here from public 10-K filings: 33 companies across sectors, two fiscal years
+each (the newer 10-K is a real source update), split into sections that can be revoked, with
+gold passages located by the filers' own XBRL tags. 200 revision sequences; held-out test
+split of 100 sequences / 507 turns, 3 trials ([report](results/deltabench/report-edgar-20261201T050757Z-3ee9cd.md)).
+
+| | DeltaQuery | version-aware exact cache | exact cache | semantic cache |
+|---|---:|---:|---:|---:|
+| Turns citing stale or revoked text | **0%** | 24% | 46% | 31% |
+| Retrieval ops vs DeltaQuery | 1.00x | 0.89x | 0.70x | 1.12x |
+
+Same conclusions as the synthetic benchmark: reuse is safe (caches served a revoked section on
+every revocation turn), it costs 0.59x the retrieval of re-running everything, and it does
+**not** beat a version-aware exact cache on cost (1.12x). Absolute recall is low (0.45 of
+company x metric slots) and limited by retrieval, equally for all systems: financial-statement
+rows look alike. A context prefix I added to table rows *hurt* recall (0.54 without it), and
+bge-m3 instead of the hashing embedder helped only slightly (0.435 -> 0.451).
 
 ## Results (DeltaBench-synth, 300 revision sequences, 1,507 turns)
 
@@ -41,7 +60,7 @@ and a planner change selected under a pre-registered rule.
   its in-flight LLM call is aborted (the next question no longer waits behind it: 2.7 s vs 39.9 s).
 
 Stack: Python 3.11+, asyncio, Pydantic v2, SQLite, BM25 + dense retrieval, FastAPI, Next.js
-trace UI, local models via Ollama. 128 tests, including mutation-checked safety properties.
+trace UI, local models via Ollama. 139 tests, including mutation-checked safety properties.
 Topics, attributes and their keyword/query/claim patterns are a `Domain` config (`deltaquery/domain.py`).
 
 ## Commands
@@ -62,5 +81,5 @@ cd web && npm install && npm run dev     # http://localhost:3000, proxies /api -
 
 ## Limitations
 
-Synthetic data only (a real dataset, e.g. FinanceBench, is the next step); placeholder
+Retrieval quality on real filings is the main open problem (see above); placeholder
 authentication; the in-process cache is per process.
