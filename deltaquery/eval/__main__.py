@@ -73,6 +73,9 @@ def main() -> None:
     o.add_argument("--seq-seed", type=int, default=11)
     o.add_argument("--bench", default="synth", choices=["synth", "edgar"])
     o.add_argument("--edgar-root", type=Path, help="EDGAR world dir (default: context build)")
+    o.add_argument(
+        "--embedder", default="hashing", help="'hashing' or an Ollama model, e.g. bge-m3"
+    )
     eb = sub.add_parser("edgar-build")
     eb.add_argument("--no-context", action="store_true")
     eg = sub.add_parser("edgar-generate")
@@ -137,6 +140,13 @@ def main() -> None:
         from deltaquery.eval.synth import Sequence
 
         ew = EdgarWorld(args.edgar_root or BUILD_ROOT)
+        emb = None
+        if args.embedder != "hashing":
+            from deltaquery.llm.ollama import OllamaEmbedder
+            from deltaquery.operators.embedding import CachedEmbedder
+
+            inner = asyncio.run(OllamaEmbedder.connect(args.embedder))
+            emb = CachedEmbedder(inner, str(Path("data") / "edgar" / "embeddings.sqlite3"))
         lines = (BENCH_DIR / "sequences.jsonl").read_text(encoding="utf-8").splitlines()
         eseqs = [Sequence.model_validate_json(x) for x in lines if x.strip()]
         if args.split != "all":
@@ -152,6 +162,7 @@ def main() -> None:
                 trials=args.trials,
                 warm=args.warm,
                 planner_variant=args.planner,
+                embedder=emb,
             )
         )
         out = write_report(log, RESULTS / f"report-edgar-{run_id}.md", run_id)

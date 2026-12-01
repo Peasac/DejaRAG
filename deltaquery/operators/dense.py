@@ -12,10 +12,10 @@ that are not the same computation.
 from __future__ import annotations
 
 import asyncio
-import math
 import unicodedata
 from collections.abc import Sequence
 
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from deltaquery.canonical import hash_canonical, normalize_entity_id
@@ -29,9 +29,9 @@ from deltaquery.operators.base import (
     passage_evidence,
     rank,
 )
-from deltaquery.operators.embedding import Embedder, Vector, check_vectors
+from deltaquery.operators.embedding import Embedder, EmbeddingError
 
-SEARCH_VERSION = "exact-cosine-v1"
+SEARCH_VERSION = "exact-cosine-v2"  # v2: float32 matrix, scores rounded to 1e-9
 
 
 def canonical_dense_query(text: str) -> str:
@@ -59,21 +59,34 @@ class DenseParams(BaseModel):
         return None if v is None else normalize_entity_id(v)
 
 
-def _dot(a: Vector, b: Vector) -> float:
-    return math.fsum(x * y for x, y in zip(a, b, strict=True))
+def _as_matrix(vectors: Sequence[Sequence[float]], *, count: int, dim: int) -> np.ndarray:
+    """Validate (count, dim, finiteness) and L2-normalize into a float32 matrix."""
+    if len(vectors) != count:
+        raise EmbeddingError(f"expected {count} vectors, got {len(vectors)}")
+    if count == 0:
+        return np.zeros((0, dim), dtype=np.float32)
+    if any(len(v) != dim for v in vectors):
+        raise EmbeddingError(f"expected dim {dim}")
+    m = np.asarray(vectors, dtype=np.float64)
+    if not np.isfinite(m).all():
+        raise EmbeddingError("embedding contains non-finite values")
+    norms = np.linalg.norm(m, axis=1, keepdims=True)
+    m = np.divide(m, norms, out=np.zeros_like(m), where=norms > 0)
+    return m.astype(np.float32)
 
 
 class DenseIndex:
-    """Use `await DenseIndex.build(...)`; passage vectors are computed once per snapshot."""
+    """Use `await DenseIndex.build(...)`; passage vectors are computed once per snapshot and
+    held as one L2-normalized float32 matrix (memory: passages x dim x 4 bytes)."""
 
-    def __init__(self, passages: PassageSet, embedder: Embedder, vectors: Sequence[Vector]):
-        if len(vectors) != len(passages.passages):
+    def __init__(self, passages: PassageSet, embedder: Embedder, matrix: np.ndarray):
+        if matrix.shape != (len(passages.passages), embedder.dim):
             raise ValueError("one vector per passage required")
         self.passages = passages
         self.embedder = embedder
         self.snapshot_id = passages.source_snapshot
         self.model_version = embedder.model_version
-        self._vectors = tuple(vectors)
+        self._matrix = matrix
         self.version = hash_canonical(
             "index",
             {
@@ -86,11 +99,22 @@ class DenseIndex:
 
     @classmethod
     async def build(
-        cls, passages: PassageSet, embedder: Embedder, *, timeout_s: float = 120.0
+        cls,
+        passages: PassageSet,
+        embedder: Embedder,
+        *,
+        timeout_s: float = 120.0,
+        batch_size: int = 256,
     ) -> DenseIndex:
+        """`timeout_s` applies per batch of `batch_size` passages."""
         texts = [p.text for p in passages.passages]
-        raw = await asyncio.wait_for(embedder.embed(texts), timeout=timeout_s)
-        return cls(passages, embedder, check_vectors(raw, count=len(texts), dim=embedder.dim))
+        parts: list[np.ndarray] = []
+        for i in range(0, len(texts), batch_size):
+            chunk = texts[i : i + batch_size]
+            raw = await asyncio.wait_for(embedder.embed(chunk), timeout=timeout_s)
+            parts.append(_as_matrix(raw, count=len(chunk), dim=embedder.dim))
+        matrix = np.vstack(parts) if parts else np.zeros((0, embedder.dim), dtype=np.float32)
+        return cls(passages, embedder, matrix)
 
     async def search(
         self,
@@ -102,14 +126,18 @@ class DenseIndex:
         exclude_sources: frozenset[str] = frozenset(),
     ) -> list[tuple[Passage, float]]:
         raw = await self.embedder.embed([query])
-        (q,) = check_vectors(raw, count=1, dim=self.embedder.dim)
-        scored = [
-            (p, _dot(q, self._vectors[i]))
-            for i, p in self.passages.candidates(
-                entity=entity, access_scope=access_scope, exclude_sources=exclude_sources
-            )
-        ]
-        return rank(scored, top_k)
+        q = _as_matrix(raw, count=1, dim=self.embedder.dim)[0].astype(np.float64)
+        cands = self.passages.candidates(
+            entity=entity, access_scope=access_scope, exclude_sources=exclude_sources
+        )
+        if not cands:
+            return []
+        idx = np.fromiter((i for i, _ in cands), dtype=np.int64, count=len(cands))
+        scores = self._matrix[idx].astype(np.float64) @ q
+        # Scores are rounded so ties do not depend on summation order (BLAS may vary it).
+        return rank(
+            [(p, round(float(sc), 9)) for (_, p), sc in zip(cands, scores, strict=True)], top_k
+        )
 
 
 class DenseOperator(Operator[DenseParams]):

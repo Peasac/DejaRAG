@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from functools import cached_property
 from pathlib import Path
 
@@ -110,6 +110,9 @@ class PassageSet:
         self.source_snapshot = corpus.snapshot_id
         self.passages: tuple[Passage, ...] = tuple(corpus.passages())
         self._domains: dict[tuple[str | None, str], frozenset[str]] = {}
+        self._by_entity: dict[str, list[int]] = {}
+        for i, p in enumerate(self.passages):
+            self._by_entity.setdefault(p.entity, []).append(i)
         self.version = hash_canonical(
             "passages", {"snapshot": self.source_snapshot, "chunker": CHUNKER_VERSION}
         )
@@ -133,12 +136,18 @@ class PassageSet:
         entity: str | None,
         access_scope: str,
         exclude_sources: frozenset[str] = frozenset(),
-    ) -> Iterator[tuple[int, Passage]]:
+    ) -> list[tuple[int, Passage]]:
         """Passages visible in `access_scope` (exact match, fail closed), minus revoked
-        sources, optionally restricted to one entity."""
-        for i, p in enumerate(self.passages):
+        sources, optionally restricted to one entity; in passage order either way."""
+        idxs: Iterable[int] = (
+            range(len(self.passages)) if entity is None else self._by_entity.get(entity, ())
+        )
+        out: list[tuple[int, Passage]] = []
+        for i in idxs:
+            p = self.passages[i]
             if p.access_scope != access_scope or p.source_id in exclude_sources:
                 continue
             if entity is not None and p.entity != entity:
                 continue
-            yield i, p
+            out.append((i, p))
+        return out

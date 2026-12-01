@@ -42,6 +42,7 @@ from deltaquery.evidence.corpus import Corpus
 from deltaquery.evidence.models import Evidence
 from deltaquery.evidence.store import EvidenceStore
 from deltaquery.llm.base import StructuredLLM
+from deltaquery.operators.embedding import Embedder
 from deltaquery.runtime.answer import AnswerGenerator, SpanResolver
 from deltaquery.runtime.executor import Executor
 from deltaquery.session import Session, SupersededError
@@ -108,10 +109,15 @@ async def run_oracle(
     seed: int = 0,
     warm: bool = False,
     planner_variant: str = "A",
+    embedder: Embedder | None = None,
 ) -> str:
     scope = world.scope
     env = await Env.create(
-        {0: world.corpus(0), 1: world.corpus(1)}, scope, planner_variant, domain=world.domain
+        {0: world.corpus(0), 1: world.corpus(1)},
+        scope,
+        planner_variant,
+        domain=world.domain,
+        embedder=embedder,
     )
     versions = _versions(env)
     chosen: list[System] = [s for s in all_systems(env) if systems is None or s.name in systems]
@@ -126,6 +132,7 @@ async def run_oracle(
         "trials": trials,
         "warm": warm,
         "planner_variant": planner_variant,
+        "embedder": env.embedder.model_version,
         "splits": sorted({s.split for s in sequences}),
         "systems": [s.name for s in chosen],
     }

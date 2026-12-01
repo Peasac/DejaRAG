@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+from collections.abc import Sequence
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -133,7 +134,7 @@ class OllamaLLM:
     ) -> OllamaLLM:
         tags = await _post(f"{base_url.rstrip('/')}/api/tags", None, timeout_s)
         for m in tags.get("models", []):
-            if m.get("name") == model:
+            if m.get("name") in (model, f"{model}:latest"):
                 digest = str(m["digest"])
                 if expected_digest is not None and digest != expected_digest:
                     raise LLMError(f"{model}: digest {digest} != pinned {expected_digest}")
@@ -162,3 +163,71 @@ class OllamaLLM:
         if not isinstance(out, dict):
             raise LLMError("model output is not a JSON object")
         return out
+
+
+class OllamaEmbedder:
+    """Embedding model served by a local Ollama (`/api/embed`). `model_version` pins the
+    weights by digest, so a re-pulled model gets new signatures. Use `await connect(...)`."""
+
+    def __init__(
+        self,
+        model: str,
+        digest: str,
+        dim: int,
+        base_url: str = DEFAULT_URL,
+        *,
+        batch_size: int = 64,
+        timeout_s: float = 300.0,
+        max_in_flight: int = 4,
+    ) -> None:
+        self.model = model
+        self.digest = digest
+        self._dim = dim
+        self.base_url = base_url.rstrip("/")
+        self.batch_size = batch_size
+        self.timeout_s = timeout_s
+        self.max_in_flight = max_in_flight  # measured: 64 x 4 is ~4x faster than 32 x 1
+
+    @property
+    def model_version(self) -> str:
+        return f"ollama-embed/{self.model}@{self.digest}"
+
+    @property
+    def dim(self) -> int:
+        return self._dim
+
+    @classmethod
+    async def connect(
+        cls, model: str, *, base_url: str = DEFAULT_URL, expected_digest: str | None = None
+    ) -> OllamaEmbedder:
+        llm = await OllamaLLM.connect(model, base_url=base_url, expected_digest=expected_digest)
+        probe = cls(model, llm.digest, 0, base_url)
+        (v,) = await probe._embed_batch(["dimension probe"])
+        return cls(model, llm.digest, len(v), base_url)
+
+    async def _embed_batch(self, texts: list[str]) -> list[list[float]]:
+        resp = await _post(
+            f"{self.base_url}/api/embed",
+            {"model": self.model, "input": texts, "truncate": True},
+            self.timeout_s,
+        )
+        out = resp.get("embeddings")
+        if not isinstance(out, list) or len(out) != len(texts):
+            raise LLMError(f"ollama /api/embed returned {type(out).__name__} for {len(texts)}")
+        return [[float(x) for x in v] for v in out]
+
+    async def embed(self, texts: Sequence[str]) -> list[tuple[float, ...]]:
+        """Batches run with at most `max_in_flight` requests at once; output keeps input
+        order. A failed batch cancels the rest (TaskGroup)."""
+        sem = asyncio.Semaphore(self.max_in_flight)
+        batches = [
+            list(texts[i : i + self.batch_size]) for i in range(0, len(texts), self.batch_size)
+        ]
+
+        async def one(batch: list[str]) -> list[list[float]]:
+            async with sem:
+                return await self._embed_batch(batch)
+
+        async with asyncio.TaskGroup() as tg:
+            tasks = [tg.create_task(one(b)) for b in batches]
+        return [tuple(v) for t in tasks for v in t.result()]
