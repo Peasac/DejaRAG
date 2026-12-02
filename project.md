@@ -416,3 +416,9 @@ Proceed to a paper **only if** the engine beats exact operator caching on meanin
 - T alone was not run on test, so the split between cap and headers is known on dev only.
 - Scope: new questions, same test companies; the no-prefix corpus choice was made on test (see Corrections); 8 metrics. Stated but wrong: 0.244 of slots; not stated: 0.121. Test errors were not read.
 - Defaults unchanged (`max_evidence=12`, no headers): the raised cap needs a larger model context (Ollama rejects overlong prompts). Sequences 21-40 remain unread.
+
+**Phase 21: evidence truncation is visible; EDGAR e2e defaults (2026-12-03)**
+- `Answer.evidence_dropped` counts evidence the model never saw, on answers and abstentions, through the API, the trace UI, e2e rows and reports. Reports also state the cap, headers and num_ctx; rows keep the abstention reason.
+- `e2e --bench edgar` now defaults to the Phase 20 selection: facts, no-prefix world, 40 passages, headers, num_ctx 16384. The Phase 18-20 commands need explicit flags to be reproduced (`--max-evidence 12 --no-headers`, `--num-ctx 4096` before Phase 20).
+- Asking for headers from a world without them, or with free-text answers, is now an error instead of silently doing nothing.
+- Library default cap stays 12: a larger one needs a matching model context.

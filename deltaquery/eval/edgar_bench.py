@@ -39,6 +39,7 @@ from deltaquery.evidence.corpus import Corpus, SourceDocument, chunk_paragraphs
 DATASET_VERSION = "deltabench-edgar-v1"
 SCOPE = "edgar"
 BUILD_ROOT = Path("data") / "edgar" / "bench-v1"
+NOCONTEXT_ROOT = BUILD_ROOT.with_name(BUILD_ROOT.name + "-nocontext")
 BENCH_DIR = Path("bench") / DATASET_VERSION
 
 # ticker -> CIK. Chosen for sector spread before looking at any data.

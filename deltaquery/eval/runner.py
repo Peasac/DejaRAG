@@ -252,6 +252,10 @@ async def run_e2e(
     `fact_values`)."""
     if answers not in ("sentences", "facts"):
         raise ValueError(f"unknown answers mode {answers!r}")
+    if headers and answers != "facts":
+        raise ValueError("headers are only used by structured fact answers")
+    if headers and not all(world.passage_context(k) for k in (0, 1)):
+        raise ValueError("headers requested but this world has none (use the no-prefix build)")
     scope = world.scope
     env = await Env.create(
         {0: world.corpus(0), 1: world.corpus(1)},
@@ -274,6 +278,7 @@ async def run_e2e(
             "answers": answers,
             "headers": headers,
             "max_evidence": max_evidence,
+            "num_ctx": getattr(llm, "num_ctx", None),
             "n_sequences": len(sequences),
         }
         f.write(json.dumps({"meta": meta}) + "\n")
@@ -341,6 +346,8 @@ async def run_e2e(
                     "intent_exact": turn.intent == gold_intent,
                     "pred_ops": [o.kind.value for o in turn.compiled.ops],
                     "abstained": bool(ans and ans.abstained),
+                    "answer_reason": ans.reason if ans else None,
+                    "evidence_dropped": ans.evidence_dropped if ans else 0,
                     "answer": text[:2000],  # model output about public filings, for analysis
                     "fact_hits": [bool(p.search(text)) for p in pats],
                     **_fact_exact(world, snapshot, gold_intent, ans),

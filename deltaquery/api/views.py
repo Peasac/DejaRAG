@@ -68,6 +68,7 @@ class SentenceView(BaseModel):
 class AnswerView(BaseModel):
     abstained: bool
     reason: str | None
+    evidence_dropped: int  # items the model never saw (evidence cap)
     sentences: list[SentenceView]
     model_version: str | None
 
@@ -105,6 +106,7 @@ def answer_view(a: Answer | None) -> AnswerView | None:
     return AnswerView(
         abstained=a.abstained,
         reason=a.reason,
+        evidence_dropped=a.evidence_dropped,
         model_version=a.model_version,
         sentences=[
             SentenceView(

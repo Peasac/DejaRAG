@@ -87,14 +87,21 @@ def main() -> None:
     e.add_argument("--world-seed", type=int, default=7)
     e.add_argument("--seq-seed", type=int, default=11)
     e.add_argument("--bench", default="synth", choices=["synth", "edgar"])
-    e.add_argument("--edgar-root", type=Path, help="EDGAR world dir")
+    e.add_argument("--edgar-root", type=Path, help="EDGAR world dir (default: no-prefix)")
     e.add_argument("--embedder", default="hashing", help="'hashing' or an Ollama model")
     e.add_argument("--split", default="test", choices=["all", "dev", "test"])
-    e.add_argument("--answers", default="sentences", choices=["sentences", "facts"])
-    e.add_argument("--num-ctx", type=int, default=None)
-    e.add_argument("--max-evidence", type=int, default=12)
+    # EDGAR-only options; defaults are the Phase 20 selection (project.md). Earlier runs:
+    # --max-evidence 12 --no-headers --num-ctx 4096.
+    e.add_argument("--answers", default="facts", choices=["sentences", "facts"])
+    e.add_argument("--num-ctx", type=int, default=16384)
+    e.add_argument("--max-evidence", type=int, default=40)
     e.add_argument("--skip", type=int, default=0, help="skip the first N sequences")
-    e.add_argument("--headers", action="store_true", help="show table headers to the answerer")
+    e.add_argument(
+        "--headers",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="show table headers to the answerer (default: on for facts)",
+    )
     e.add_argument("--planner", default=None, help="planner variant (default: library default)")
     c = sub.add_parser("compile")
     c.add_argument("--n", type=int, default=40)
@@ -179,12 +186,12 @@ def main() -> None:
         print(f"run {run_id}\nlog {log}\nreport {out}")
         return
     if args.cmd == "e2e" and args.bench == "edgar":
-        from deltaquery.eval.edgar_bench import BENCH_DIR, BUILD_ROOT, EdgarWorld
+        from deltaquery.eval.edgar_bench import BENCH_DIR, NOCONTEXT_ROOT, EdgarWorld
         from deltaquery.eval.synth import Sequence
         from deltaquery.llm.ollama import OllamaEmbedder, OllamaLLM
         from deltaquery.operators.embedding import CachedEmbedder
 
-        ew = EdgarWorld(args.edgar_root or BUILD_ROOT)
+        ew = EdgarWorld(args.edgar_root or NOCONTEXT_ROOT)
         lines = (BENCH_DIR / "sequences.jsonl").read_text(encoding="utf-8").splitlines()
         eseqs = [Sequence.model_validate_json(x) for x in lines if x.strip()]
         if args.split != "all":
@@ -207,7 +214,7 @@ def main() -> None:
                 log,
                 embedder=emb,
                 answers=args.answers,
-                headers=args.headers,
+                headers=args.answers == "facts" if args.headers is None else args.headers,
                 max_evidence=args.max_evidence,
                 planner_variant=args.planner,
             )

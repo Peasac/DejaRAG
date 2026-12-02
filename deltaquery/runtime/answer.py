@@ -67,6 +67,9 @@ class Answer(BaseModel):
     model_version: str | None = None
     prompt_version: str = ANSWER_PROMPT_VERSION
     facts: tuple[Fact, ...] = ()  # set by FactAnswerGenerator only
+    # Evidence items beyond `max_evidence` that the model never saw. Never silent: > 0 means the
+    # answer (or abstention) was based on partial evidence.
+    evidence_dropped: int = 0
 
     @property
     def text(self) -> str:
@@ -137,6 +140,10 @@ class AnswerGenerator:
         intent: Intent | None = None,  # unused: free-text answers need only the question
         names: Mapping[str, str] | None = None,
     ) -> Answer:
+        answer = await self._generate(question, evidence)
+        return _with_dropped(answer, evidence, self.max_evidence)
+
+    async def _generate(self, question: str, evidence: Sequence[Evidence]) -> Answer:
         if not evidence:
             return self._abstain("no evidence")
         numbered = [
@@ -190,6 +197,10 @@ class AnswerGenerator:
         return Answer(
             abstained=False, sentences=tuple(sentences), model_version=self.llm.model_version
         )
+
+
+def _with_dropped(answer: Answer, evidence: Sequence[Evidence], cap: int) -> Answer:
+    return answer.model_copy(update={"evidence_dropped": max(0, len(evidence) - cap)})
 
 
 def _citation(n: _Numbered) -> Citation:
@@ -324,6 +335,12 @@ class FactAnswerGenerator:
     ) -> Answer:
         if intent is None:
             raise ValueError("FactAnswerGenerator needs the intent")
+        answer = await self._generate(evidence, intent, names)
+        return _with_dropped(answer, evidence, self.max_evidence)
+
+    async def _generate(
+        self, evidence: Sequence[Evidence], intent: Intent, names: Mapping[str, str] | None
+    ) -> Answer:
         if not evidence:
             return self._abstain("no evidence")
         numbered = [
