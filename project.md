@@ -408,3 +408,11 @@ Proceed to a paper **only if** the engine beats exact operator caching on meanin
 - 102 turns, 283 slots, one run each; exact / answered pooled over slots (per-turn exact): F0 0.452 / 0.820 (0.484); T 0.530 / 0.883 (0.539); **T+A 0.615 / 0.852 (0.622)**; T+B 0.505 / 0.905 (0.527); T+A+B 0.569 / 0.876 (0.578). No intervals.
 - By slot count, F0 -> T exact: 2 slots 0.56 -> 0.56, 3 0.44 -> 0.59, 4 0.34 -> 0.48, 6 0.44 -> 0.56. The cap cost accuracy only where it could truncate (5 passages per slot, cap 12). Exclusive label rows (B) lowered accuracy in both comparisons.
 - Selected by the registered rule: **T+A** (`--planner R3 --max-evidence 40 --headers`). Test runs: F0 and T+A, sequences 21-40, `--num-ctx 16384`.
+
+**Phase 20 test results (sequences 21-40, one run each, 107 turns, 323 slots, 20 sequences)**
+- Exact pooled (per-turn) / answered: F0 0.372 (0.425) / 0.731; **T+A 0.635 (0.656) / 0.879**. Compiler 107/107 in both. Abstentions 2 vs 1.
+- By slots per turn, exact F0 -> T+A (slots): 2 0.518 -> 0.684 (114); 3 0.476 -> 0.667 (42); 4 0.278 -> 0.630 (108); 6 0.238 -> 0.595 (42); 8 0.000 -> 0.250 (8, one turn); 9 0.111 -> 0.444 (9, one turn).
+- Difference 0.263; paired bootstrap over sequences 95% interval [0.204, 0.318]; better on 19 of 20 sequences, worse on 1. The interval was not pre-registered (added after seeing the point estimate); it covers sequence sampling only, not model-run variation.
+- T alone was not run on test, so the split between cap and headers is known on dev only.
+- Scope: new questions, same test companies; the no-prefix corpus choice was made on test (see Corrections); 8 metrics. Stated but wrong: 0.244 of slots; not stated: 0.121. Test errors were not read.
+- Defaults unchanged (`max_evidence=12`, no headers): the raised cap needs a larger model context (Ollama rejects overlong prompts). Sequences 21-40 remain unread.
