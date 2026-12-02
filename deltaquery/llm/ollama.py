@@ -118,6 +118,8 @@ class OllamaLLM:
         self.model = model
         self.digest = digest
         self.base_url = base_url.rstrip("/")
+        # None = server default; longer prompts are rejected (LLMError), not truncated.
+        self.num_ctx: int | None = None
 
     @property
     def model_version(self) -> str:
@@ -153,7 +155,8 @@ class OllamaLLM:
             "format": schema,
             "stream": False,
             "think": False,
-            "options": {"temperature": 0, "seed": 0},
+            "options": {"temperature": 0, "seed": 0}
+            | ({} if self.num_ctx is None else {"num_ctx": self.num_ctx}),
         }
         resp = await _post(f"{self.base_url}/api/chat", payload, timeout_s)
         try:
