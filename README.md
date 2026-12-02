@@ -40,8 +40,8 @@ the test companies, so rows 3-4 are not fully held out:
 
 Reuse results are unchanged at every step (0 stale turns; 0.59x full, 1.12x exact cache).
 
-**End to end** (local qwen3.5:4b compiles typed messages and answers from the evidence; 20
-held-out sequences, 99 turns): the compiler got **99/99** intents right. With structured answers
+**End to end** (local qwen3.5:4b compiles typed messages and answers from the evidence; first
+run: 20 test sequences, 99 turns): the compiler got **99/99** intents right. With structured answers
 (one value per company x metric, each kept only if it appears in the passage it cites),
 **42%** of slots get exactly the reported figure (mean over turns; 39% pooled over slots).
 Free-text answers looked better under a
@@ -49,8 +49,21 @@ lenient check (the figure appears somewhere: 60%) because the model lists every 
 Of all slots: a valid number from another row 25%, nothing stated 22%, the right row but
 another year's column 15%. Known defect in this run: the answerer was shown at most 12 passages
 while the planner supplies 5 per slot, so larger questions lost evidence (a value was stated for
-97% of slots in 2-slot turns, 64% in 4-slot turns). Answer correctness, not reuse or compilation, is the
-bottleneck on real data.
+97% of slots in 2-slot turns, 64% in 4-slot turns).
+
+Two changes, selected on dev companies under a pre-registered rule (up to 40 passages instead of
+12; each table's column-header row shown to the model, never used to validate a value), then run
+once on 20 other test sequences (107 turns, 323 slots; compiler 107/107). Pooled over slots:
+
+| | exact figure | any value stated |
+|---|---:|---:|
+| before (12 passages) | 0.372 | 0.731 |
+| 40 passages + column headers | **0.635** | 0.879 |
+
+Per turn: 0.425 -> 0.656. These are new questions about the same test companies, one run each,
+on a corpus whose no-prefix choice was made on test. About 24% of slots still get a wrong value
+and 12% none. These settings are flags (`--max-evidence 40 --headers --num-ctx 16384`), not
+defaults.
 
 ## Results (DeltaBench-synth, 300 revision sequences, 1,507 turns)
 
