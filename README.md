@@ -26,8 +26,10 @@ every revocation turn), it costs 0.59x the retrieval of re-running everything, a
 **not** beat a version-aware exact cache on cost (1.12x).
 
 Retrieval on 10-K tables was the weak point (many rows mean the same thing: segment, prior-year,
-quarterly revenue). Pre-registered fixes, measured on the held-out companies (share of
-company x metric slots found, same for every correct system):
+quarterly revenue). Changes, measured on the test companies (share of company x metric slots
+found, same for every correct system). The rerank was selected on dev companies under a
+pre-registered rule; **dropping the context prefix was not**: it was chosen from an ablation on
+the test companies, so rows 3-4 are not fully held out:
 
 | change | slot recall |
 |---|---:|
@@ -41,10 +43,13 @@ Reuse results are unchanged at every step (0 stale turns; 0.59x full, 1.12x exac
 **End to end** (local qwen3.5:4b compiles typed messages and answers from the evidence; 20
 held-out sequences, 99 turns): the compiler got **99/99** intents right. With structured answers
 (one value per company x metric, each kept only if it appears in the passage it cites),
-**42%** of slots get exactly the reported figure. Free-text answers looked better under a
+**42%** of slots get exactly the reported figure (mean over turns; 39% pooled over slots).
+Free-text answers looked better under a
 lenient check (the figure appears somewhere: 60%) because the model lists every year's column.
-Of the misses: a valid number from another row (25% of slots), nothing found (22%), the right
-row but another year's column (15%). Answer correctness, not reuse or compilation, is the
+Of all slots: a valid number from another row 25%, nothing stated 22%, the right row but
+another year's column 15%. Known defect in this run: the answerer was shown at most 12 passages
+while the planner supplies 5 per slot, so larger questions lost evidence (a value was stated for
+97% of slots in 2-slot turns, 64% in 4-slot turns). Answer correctness, not reuse or compilation, is the
 bottleneck on real data.
 
 ## Results (DeltaBench-synth, 300 revision sequences, 1,507 turns)

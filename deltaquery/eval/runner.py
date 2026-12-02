@@ -243,6 +243,8 @@ async def run_e2e(
     embedder: Embedder | None = None,
     planner_variant: str | None = None,
     answers: str = "sentences",
+    headers: bool = False,
+    max_evidence: int = 12,
 ) -> str:
     """`planner_variant` None = the library-default planner (what a deployment runs).
     `answers`: "sentences" (free text with citations) or "facts" (one validated value per
@@ -270,6 +272,8 @@ async def run_e2e(
             "embedder": env.embedder.model_version,
             "planner_variant": planner_variant or "default",
             "answers": answers,
+            "headers": headers,
+            "max_evidence": max_evidence,
             "n_sequences": len(sequences),
         }
         f.write(json.dumps({"meta": meta}) + "\n")
@@ -280,10 +284,13 @@ async def run_e2e(
             executor = Executor(store, env.operators(), policy)
             resolver = SpanResolver(env.snapshots[0].passages)
             gen: AnswerGenerator | FactAnswerGenerator = (
-                FactAnswerGenerator(llm, resolver)
+                FactAnswerGenerator(llm, resolver, max_evidence=max_evidence)
                 if answers == "facts"
-                else AnswerGenerator(llm, resolver)
+                else AnswerGenerator(llm, resolver, max_evidence=max_evidence)
             )
+            contexts = {k: world.passage_context(k) for k in (0, 1)} if headers else {}
+            if headers and isinstance(gen, FactAnswerGenerator):
+                gen.context = contexts[0]
             aliases = world.entity_aliases
             names = {e: a[0] for e, a in aliases.items() if a} if aliases else None
             session = Session(
@@ -299,6 +306,8 @@ async def run_e2e(
                     snapshot = int(step.event["snapshot"])
                     session.planner = env.snapshots[snapshot].planner
                     gen.resolver = SpanResolver(env.snapshots[snapshot].passages)
+                    if headers and isinstance(gen, FactAnswerGenerator):
+                        gen.context = contexts[snapshot]
                 if step.event and "revoke" in step.event:
                     policy.revoke_source(scope, step.event["revoke"])
                 gold_intent = Intent.model_validate(step.intent, context={"domain": world.domain})

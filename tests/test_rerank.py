@@ -63,7 +63,7 @@ def test_rerank_puts_labelled_rows_first_keeping_order() -> None:
         for i, p in enumerate(ps.passages)
     ]
     art = Artifact.model_construct(evidence=tuple(ev))
-    params = op.parse_params({"topic": "revenue", "top_k": 3})
+    params = op.parse_params({"topic": "revenue", "top_k": 3, "exclusive": False})
     out = asyncio.run(op.run(params, [art], ctx))
     texts = [next(p.text for p in ps.passages if p.span == e.span) for e in out]
     assert texts == ["Total net sales | 416,161 | 391,035", "Net sales | 100 | 90", ROWS[0]]
@@ -97,7 +97,11 @@ def test_planner_adds_rerank_only_for_topics_with_label_patterns(
     assert nodes["acme__revenue"].operator == "label_rerank"
     assert nodes["acme__revenue"].input_ids == ("acme__revenue__fused",)
     assert nodes["acme__revenue__fused"].canonical_parameters["top_k"] == 30
-    assert nodes["acme__revenue"].canonical_parameters == {"topic": "revenue", "top_k": 5}
+    assert nodes["acme__revenue"].canonical_parameters == {
+        "topic": "revenue",
+        "top_k": 5,
+        "exclusive": False,
+    }
 
 
 def test_library_default_equals_r3_for_finance_and_is_unchanged_for_cloud(

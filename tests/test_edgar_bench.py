@@ -46,7 +46,7 @@ def test_context_prefix_only_on_table_rows() -> None:
 
 
 def test_gold_points_at_the_tagged_passage_with_the_api_value() -> None:
-    docs, gold, shown = build_filing("ACME", "ACME CORP", 1, FILING, HTML, FACTS, context=True)
+    docs, gold, shown, _ = build_filing("ACME", "ACME CORP", 1, FILING, HTML, FACTS, context=True)
     assert set(gold) == {"revenue", "total_assets"}  # net income: no API value -> no slot
     assert shown == {"revenue": ["383,285"], "total_assets": ["352,583"]}
     corpus = Corpus(docs)
