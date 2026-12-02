@@ -54,6 +54,7 @@ export interface CitationView {
 export interface AnswerView {
   abstained: boolean;
   reason: string | null;
+  evidence_dropped: number;
   sentences: { text: string; citations: CitationView[] }[];
   model_version: string | null;
 }

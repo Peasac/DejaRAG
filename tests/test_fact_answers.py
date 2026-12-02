@@ -9,6 +9,7 @@ from typing import Any
 
 from conftest import SCOPE
 
+from deltaquery.api.views import answer_view
 from deltaquery.compiler.intent import Intent
 from deltaquery.eval.edgar_bench import FINANCE
 from deltaquery.evidence.corpus import Corpus, PassageSet, SourceDocument
@@ -16,6 +17,7 @@ from deltaquery.evidence.models import CoverageType
 from deltaquery.llm.base import LLMError
 from deltaquery.operators.base import ExecutionContext, passage_evidence
 from deltaquery.runtime.answer import (
+    AnswerGenerator,
     FactAnswerGenerator,
     SpanResolver,
     normalize_number,
@@ -139,3 +141,30 @@ def test_schema_restricts_pairs_to_the_intent() -> None:
     s = FactAnswerGenerator.schema(["zeta", "acme"], ["revenue"])
     item = s["properties"]["facts"]["items"]["properties"]
     assert item["entity"]["enum"] == ["acme", "zeta"] and item["metric"]["enum"] == ["revenue"]
+
+
+def test_dropped_evidence_is_reported_on_answers_and_abstentions() -> None:
+    ps, ev = _setup()
+    n = _texts(ps, ev).index("Total net sales | 416,161 | 391,035") + 1
+    good = {"facts": [{"entity": "acme", "metric": "revenue", "value": "416,161", "passage": n}]}
+
+    def run(outputs: list[Any], cap: int) -> Any:
+        gen = FactAnswerGenerator(Scripted(outputs), SpanResolver(ps), max_evidence=cap)  # type: ignore[arg-type]
+        return asyncio.run(gen.generate("q", ev, intent=_intent()))
+
+    full = run([good], len(ev))
+    assert not full.abstained and full.evidence_dropped == 0
+    cut = run([good], n)
+    assert not cut.abstained and cut.evidence_dropped == len(ev) - n
+    failed = run([LLMError("x"), LLMError("x")], 1)
+    assert failed.abstained and failed.evidence_dropped == len(ev) - 1
+
+
+def test_free_text_answers_report_dropped_evidence() -> None:
+    ps, ev = _setup()
+    out = {"sentences": [{"text": "t", "citations": [1]}], "abstain": False}
+    gen = AnswerGenerator(Scripted([out]), SpanResolver(ps), max_evidence=1)  # type: ignore[arg-type]
+    ans = asyncio.run(gen.generate("q", ev))
+    assert ans.evidence_dropped == len(ev) - 1
+    view = answer_view(ans)
+    assert view is not None and view.evidence_dropped == len(ev) - 1

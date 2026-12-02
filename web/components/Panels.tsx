@@ -85,6 +85,9 @@ export function AnswerPanel({
     return (
       <p className="abstain">
         Abstained: <span>{answer.reason}</span>
+        {answer.evidence_dropped > 0 && (
+          <span> ({answer.evidence_dropped} evidence items were not shown to the model)</span>
+        )}
       </p>
     );
   return (
@@ -104,6 +107,11 @@ export function AnswerPanel({
           ))}
         </p>
       ))}
+      {answer.evidence_dropped > 0 && (
+        <p className="muted small">
+          Partial evidence: {answer.evidence_dropped} items were not shown to the model.
+        </p>
+      )}
       {answer.model_version && <p className="muted small">{answer.model_version}</p>}
     </div>
   );

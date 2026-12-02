@@ -228,7 +228,9 @@ def render_e2e(meta: dict[str, Any], rows: list[dict[str, Any]]) -> str:
     w(
         f"Dataset `{meta.get('dataset', 'deltabench-synth-v1')}`, "
         f"embedder `{meta.get('embedder', 'hashing')}`, "
-        f"planner {meta.get('planner_variant', 'A')}, answers {meta.get('answers', 'sentences')}. "
+        f"planner {meta.get('planner_variant', 'A')}, answers {meta.get('answers', 'sentences')}, "
+        f"max evidence {meta.get('max_evidence', 12)}, headers {meta.get('headers', False)}, "
+        f"num_ctx {meta.get('num_ctx') or 'not recorded'}. "
         f"Model `{meta['model']}`, {meta['n_sequences']} sequences, {len(rows)} turns "
         f"({len(rows) - len(ok)} failed to compile or were superseded). Single run; "
         "temperature 0. Compiler errors propagate (later turns revise the committed intent).\n"
@@ -257,6 +259,12 @@ def render_e2e(meta: dict[str, Any], rows: list[dict[str, Any]]) -> str:
             f"{mean([r['fact_recall'] for r in rk])} | "
             f"{mean([r['citation_precision'] for r in rk])} | "
             f"{mean([float(r['abstained']) for r in rk])} |"
+        )
+    if any("evidence_dropped" in r for r in ok):  # older logs did not record it
+        cut = [r["evidence_dropped"] for r in ok if r.get("evidence_dropped", 0) > 0]
+        w(
+            f"\nEvidence cap {meta.get('max_evidence')}: on {len(cut)} of {len(ok)} turns the "
+            f"model did not see all evidence ({sum(cut)} items dropped in total)."
         )
     if ok:
         comp = [r["timing_s"]["compile"] for r in ok]

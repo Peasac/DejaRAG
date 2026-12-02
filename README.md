@@ -62,8 +62,9 @@ once on 20 other test sequences (107 turns, 323 slots; compiler 107/107). Pooled
 
 Per turn: 0.425 -> 0.656. These are new questions about the same test companies, one run each,
 on a corpus whose no-prefix choice was made on test. About 24% of slots still get a wrong value
-and 12% none. These settings are flags (`--max-evidence 40 --headers --num-ctx 16384`), not
-defaults.
+and 12% none. These settings are now the defaults of the EDGAR end-to-end benchmark (not of the
+library, whose cap stays 12 for small model contexts). Answers report `evidence_dropped`, so a
+capped answer is never silent.
 
 ## Results (DeltaBench-synth, 300 revision sequences, 1,507 turns)
 
