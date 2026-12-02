@@ -91,6 +91,7 @@ def main() -> None:
     e.add_argument("--embedder", default="hashing", help="'hashing' or an Ollama model")
     e.add_argument("--split", default="test", choices=["all", "dev", "test"])
     e.add_argument("--answers", default="sentences", choices=["sentences", "facts"])
+    e.add_argument("--num-ctx", type=int, default=None)
     e.add_argument("--max-evidence", type=int, default=12)
     e.add_argument("--skip", type=int, default=0, help="skip the first N sequences")
     e.add_argument("--headers", action="store_true", help="show table headers to the answerer")
@@ -194,6 +195,7 @@ def main() -> None:
 
         async def go_edgar() -> str:
             llm = await OllamaLLM.connect(args.model)
+            llm.num_ctx = args.num_ctx
             emb = None
             if args.embedder != "hashing":
                 inner = await OllamaEmbedder.connect(args.embedder)
