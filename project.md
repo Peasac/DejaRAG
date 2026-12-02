@@ -402,3 +402,9 @@ Proceed to a paper **only if** the engine beats exact operator caching on meanin
 - Dev: first 20 dev sequences, facts mode, qwen3.5:4b, bge-m3, no-prefix world, one run each: F0 (none), T, T+A, T+B, T+A+B. Select the highest exact slot accuracy pooled over slots; within 0.01 prefer fewer factors.
 - Test: test sequences **21-40** (not previously run end to end or read), F0 and the selected variant. Same 17 or so test companies as before, so not new companies. Report exact (pooled and per-turn), answered, by slot count.
 - Amendment (before any run): qwen3.5:4b's server context is 4,096 tokens and Ollama rejects longer prompts with an error, so T could fail as an abstention. `num_ctx` 16384 is set for all five variants including F0.
+
+**Phase 20 dev results (selection recorded before any test run)**
+- Check 0: dev recall 0.366 with the context prefix vs 0.614 without (planner C). Dev would also have chosen no prefix; this is after the fact and does not make the earlier test numbers held out.
+- 102 turns, 283 slots, one run each; exact / answered pooled over slots (per-turn exact): F0 0.452 / 0.820 (0.484); T 0.530 / 0.883 (0.539); **T+A 0.615 / 0.852 (0.622)**; T+B 0.505 / 0.905 (0.527); T+A+B 0.569 / 0.876 (0.578). No intervals.
+- By slot count, F0 -> T exact: 2 slots 0.56 -> 0.56, 3 0.44 -> 0.59, 4 0.34 -> 0.48, 6 0.44 -> 0.56. The cap cost accuracy only where it could truncate (5 passages per slot, cap 12). Exclusive label rows (B) lowered accuracy in both comparisons.
+- Selected by the registered rule: **T+A** (`--planner R3 --max-evidence 40 --headers`). Test runs: F0 and T+A, sequences 21-40, `--num-ctx 16384`.
