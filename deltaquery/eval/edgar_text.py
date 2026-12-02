@@ -46,6 +46,7 @@ class Block:
     text: str
     facts: list[TaggedFact] = field(default_factory=list)
     in_table: bool = False
+    table: int | None = None  # document-order id of the innermost table
 
 
 @dataclass
@@ -69,6 +70,11 @@ class _Parser(HTMLParser):
         self._hidden = 0
         self._open: list[_Open] = []
         self._table = 0
+        self._table_stack: list[int] = []
+        self._n_tables = 0
+
+    def _table_id(self) -> int | None:
+        return self._table_stack[-1] if self._table_stack else None
 
     def _flush(self) -> None:
         text = _WS.sub(" ", "".join(self._buf)).strip()
@@ -79,7 +85,7 @@ class _Parser(HTMLParser):
             self._buf = []
             return
         if text:
-            self.blocks.append(Block(text, self._facts, self._table > 0))
+            self.blocks.append(Block(text, self._facts, self._table > 0, self._table_id()))
             self._facts = []
         self._buf = []
 
@@ -104,6 +110,8 @@ class _Parser(HTMLParser):
         if tag == "table":
             self._flush()
             self._table += 1
+            self._table_stack.append(self._n_tables)
+            self._n_tables += 1
         elif tag == "tr":
             self._flush()
             self._cells = []
@@ -127,11 +135,13 @@ class _Parser(HTMLParser):
             cells, self._cells = self._cells, None
             text = " | ".join(c for c in cells if c not in ("$", ")", "%"))
             if text:
-                self.blocks.append(Block(text, self._facts, True))
+                self.blocks.append(Block(text, self._facts, True, self._table_id()))
             self._facts = []
         elif tag == "table":
             self._flush()
             self._table = max(0, self._table - 1)
+            if self._table_stack:
+                self._table_stack.pop()
         elif tag in _BLOCK_TAGS and self._cells is None:
             self._flush()
         if tag in _SKIP_TAGS:

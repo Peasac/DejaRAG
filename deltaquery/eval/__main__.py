@@ -66,7 +66,7 @@ def main() -> None:
     o.add_argument("--n", type=int, default=300)
     o.add_argument("--trials", type=int, default=3)
     o.add_argument("--warm", action="store_true")
-    o.add_argument("--planner", default="A", choices=["A", "B", "C", "D", "R1", "R2", "R3"])
+    o.add_argument("--planner", default="A", choices=["A", "B", "C", "D", "R1", "R2", "R3", "R3X"])
     o.add_argument("--split", default="all", choices=["all", "dev", "test"])
     o.add_argument("--systems", nargs="*")
     o.add_argument("--world-seed", type=int, default=7)
@@ -91,6 +91,10 @@ def main() -> None:
     e.add_argument("--embedder", default="hashing", help="'hashing' or an Ollama model")
     e.add_argument("--split", default="test", choices=["all", "dev", "test"])
     e.add_argument("--answers", default="sentences", choices=["sentences", "facts"])
+    e.add_argument("--max-evidence", type=int, default=12)
+    e.add_argument("--skip", type=int, default=0, help="skip the first N sequences")
+    e.add_argument("--headers", action="store_true", help="show table headers to the answerer")
+    e.add_argument("--planner", default=None, help="planner variant (default: library default)")
     c = sub.add_parser("compile")
     c.add_argument("--n", type=int, default=40)
     c.add_argument("--model", default="qwen3.5:4b")
@@ -184,7 +188,7 @@ def main() -> None:
         eseqs = [Sequence.model_validate_json(x) for x in lines if x.strip()]
         if args.split != "all":
             eseqs = [q for q in eseqs if q.split == args.split]
-        eseqs = eseqs[: args.n]
+        eseqs = eseqs[args.skip : args.skip + args.n]
         RESULTS.mkdir(parents=True, exist_ok=True)
         log = RESULTS / "e2e-edgar.jsonl"
 
@@ -194,7 +198,17 @@ def main() -> None:
             if args.embedder != "hashing":
                 inner = await OllamaEmbedder.connect(args.embedder)
                 emb = CachedEmbedder(inner, str(Path("data") / "edgar" / "embeddings.sqlite3"))
-            return await run_e2e(ew, eseqs, llm, log, embedder=emb, answers=args.answers)
+            return await run_e2e(
+                ew,
+                eseqs,
+                llm,
+                log,
+                embedder=emb,
+                answers=args.answers,
+                headers=args.headers,
+                max_evidence=args.max_evidence,
+                planner_variant=args.planner,
+            )
 
         run_id = asyncio.run(go_edgar())
         out = write_report(log, RESULTS / f"report-edgar-{run_id}.md", run_id)

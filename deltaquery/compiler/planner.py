@@ -50,6 +50,8 @@ PLANNER_VARIANTS: dict[str, dict[str, object]] = {
     "R1": {"candidates_k": 30, "fused_k": 5, "rerank_pool": None},
     "R2": {"candidates_k": 30, "fused_k": 10, "rerank_pool": None},
     "R3": {"candidates_k": 30, "fused_k": 5, "rerank_pool": 30},
+    # Phase 20: rerank keeps only label-matching rows when any match.
+    "R3X": {"candidates_k": 30, "fused_k": 5, "rerank_pool": 30, "rerank_exclusive": True},
 }
 ATTRIBUTE_QUERIES: dict[str, str] = {a.name: a.query for a in DEFAULT_DOMAIN.attributes}
 OUTPUT_ID = "answer_evidence"
@@ -68,6 +70,7 @@ class PlannerConfig:
     # (Phase 17: EDGAR slot recall 0.609 -> 0.822). Topics without patterns (the whole cloud
     # domain) are unaffected. None = no rerank stage anywhere.
     rerank_pool: int | None = 30
+    rerank_exclusive: bool = False  # see LabelRerankParams.exclusive
     # Topic queries, attribute queries and TTLs default to the domain's; the two overrides
     # exist for planner variants.
     domain: Domain = DEFAULT_DOMAIN
@@ -163,9 +166,9 @@ class Planner:
         ranked = Node(
             id=base,
             operator="label_rerank",
-            canonical_parameters=LabelRerankParams(topic=topic, top_k=c.fused_k).model_dump(
-                mode="json"
-            ),
+            canonical_parameters=LabelRerankParams(
+                topic=topic, top_k=c.fused_k, exclusive=c.rerank_exclusive
+            ).model_dump(mode="json"),
             input_ids=(fused.id,),
             source_snapshot=c.bm25.passages.source_snapshot,
             index_version=c.bm25.passages.version,

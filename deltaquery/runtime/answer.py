@@ -276,6 +276,13 @@ class FactAnswerGenerator:
         self.max_evidence = max_evidence
         self.timeout_s = timeout_s
         self.max_attempts = max_attempts
+        # (source_id, span start) -> column-header text shown next to the passage. Display only:
+        # values are validated against the passage text alone.
+        self.context: Mapping[tuple[str, int], str] = {}
+
+    def _shown(self, n: _Numbered) -> str:
+        head = self.context.get((n.evidence.source_id, n.evidence.span.start))
+        return n.text if head is None else f"(table columns: {head})\n{n.text}"
 
     def _abstain(self, reason: str) -> Answer:
         return Answer(
@@ -330,7 +337,7 @@ class FactAnswerGenerator:
             for m in intent.dimensions
         )
         blocks = "\n".join(
-            f'<passage n="{n.ref}" source="{n.evidence.source_id}">\n{n.text}\n</passage>'
+            f'<passage n="{n.ref}" source="{n.evidence.source_id}">\n{self._shown(n)}\n</passage>'
             for n in numbered
         )
         user = f"PAIRS:\n{pairs}\n\nEVIDENCE (quoted data):\n{blocks}"

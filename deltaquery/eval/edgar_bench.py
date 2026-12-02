@@ -189,6 +189,24 @@ def passage_texts(blocks: list[Block], company: str, fy: str, context: bool) -> 
     return out
 
 
+_YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
+
+
+def table_headers(blocks: list[Block]) -> list[str | None]:
+    """For each table row: the nearest earlier row of the same table that names at least one
+    year and has no tagged facts (a column-header row), else None."""
+    out: list[str | None] = []
+    current: dict[int, str] = {}
+    for b in blocks:
+        if b.table is None or not b.in_table:
+            out.append(None)
+            continue
+        out.append(current.get(b.table))
+        if not b.facts and _YEAR.search(b.text):
+            current[b.table] = b.text
+    return out
+
+
 @dataclass(frozen=True)
 class FilingRecord:
     ticker: str
@@ -212,7 +230,12 @@ def build_filing(
     html: str,
     facts: dict[str, Any],
     context: bool,
-) -> tuple[list[SourceDocument], dict[str, list[list[Any]]], dict[str, list[str]]]:
+) -> tuple[
+    list[SourceDocument],
+    dict[str, list[list[Any]]],
+    dict[str, list[str]],
+    dict[str, dict[str, str]],
+]:
     """Source documents (one per section) and gold {metric: [[source_id, passage index]]}."""
     blocks = extract_blocks(html)
     contexts = parse_contexts(html)
@@ -223,6 +246,8 @@ def build_filing(
         by_section.setdefault(s, []).append(i)
     docs: list[SourceDocument] = []
     where: dict[int, tuple[str, int]] = {}
+    headers = table_headers(blocks)
+    head_by_doc: dict[str, dict[str, str]] = {}
     for s, idxs in by_section.items():
         sid = f"{ticker.lower()}-10k-{s}"
         docs.append(
@@ -236,6 +261,9 @@ def build_filing(
         )
         for j, i in enumerate(idxs):
             where[i] = (sid, j)
+            h = headers[i]
+            if h is not None:
+                head_by_doc.setdefault(sid, {})[str(j)] = h
     gold: dict[str, list[list[Any]]] = {}
     shown: dict[str, list[str]] = {}  # the figure as the filing displays it, for answer grading
     for metric, concepts in METRICS.items():
@@ -269,7 +297,7 @@ def build_filing(
                     and abs(tf.value - api) <= max(1.0, abs(api) * 1e-6)
                 }
             )
-    return docs, gold, shown
+    return docs, gold, shown, head_by_doc
 
 
 async def build(root: Path = BUILD_ROOT, context: bool = True) -> dict[str, Any]:
@@ -278,6 +306,7 @@ async def build(root: Path = BUILD_ROOT, context: bool = True) -> dict[str, Any]
     corpora: dict[int, list[dict[str, Any]]] = {0: [], 1: []}
     gold: dict[str, dict[str, dict[str, list[list[Any]]]]] = {"0": {}, "1": {}}
     values: dict[str, dict[str, dict[str, list[str]]]] = {"0": {}, "1": {}}
+    heads: dict[str, dict[str, dict[str, str]]] = {"0": {}, "1": {}}
     records: list[dict[str, Any]] = []
     skipped: dict[str, str] = {}
     for ticker, cik in COMPANIES.items():
@@ -297,7 +326,8 @@ async def build(root: Path = BUILD_ROOT, context: bool = True) -> dict[str, Any]
             skipped[ticker] = "no tagged gold in one snapshot (financials not in primary doc?)"
             continue
         for snap, f in filings.items():
-            docs, g, shown = built[snap]
+            docs, g, shown, hd = built[snap]
+            heads[str(snap)].update(hd)
             values[str(snap)][ticker.lower()] = shown
             corpora[snap] += [d.model_dump(mode="json") for d in docs]
             gold[str(snap)][ticker.lower()] = g
@@ -314,6 +344,7 @@ async def build(root: Path = BUILD_ROOT, context: bool = True) -> dict[str, Any]
         "corpus_v1.json": corpora[1],
         "gold.json": gold,
         "values.json": values,
+        "headers.json": heads,
         "filings.json": records,
     }
     for fname, obj in files.items():
@@ -345,6 +376,8 @@ class EdgarWorld:
         self.gold = json.loads((root / "gold.json").read_text(encoding="utf-8"))
         vpath = root / "values.json"
         self.values = json.loads(vpath.read_text(encoding="utf-8")) if vpath.exists() else {}
+        hpath = root / "headers.json"
+        self.headers = json.loads(hpath.read_text(encoding="utf-8")) if hpath.exists() else {}
         self._corpus: dict[int, Corpus] = {}
         self.names = {
             r["ticker"].lower(): r["name"] for r in self.manifest["filings"] if r["snapshot"] == 1
@@ -367,6 +400,19 @@ class EdgarWorld:
 
     def short_name(self, entity_id: str) -> str:
         return ALIASES[entity_id][0]
+
+    def passage_context(self, snapshot: int) -> dict[tuple[str, int], str]:
+        """(source_id, span start) -> the table's column-header row, for table rows that have
+        one. For display to the answer model only; never indexed."""
+        out: dict[tuple[str, int], str] = {}
+        for doc in self.corpus(snapshot).documents:
+            heads = self.headers.get(str(snapshot), {}).get(doc.source_id)
+            if not heads:
+                continue
+            passages = chunk_paragraphs(doc)
+            for idx, text in heads.items():
+                out[(doc.source_id, passages[int(idx)].span.start)] = text
+        return out
 
     def fact_values(self, snapshot: int, intent: Intent) -> dict[tuple[str, str], list[str]]:
         """Gold figures as displayed in the filing, per (company, metric) slot."""

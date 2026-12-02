@@ -41,6 +41,8 @@ class LabelRerankParams(BaseModel):
 
     topic: str
     top_k: int = Field(ge=1, le=100)
+    # Keep only label-matching rows when at least one matches (else keep the order as is).
+    exclusive: bool = False
 
 
 def row_label(text: str) -> str | None:
@@ -103,7 +105,10 @@ class LabelRerankOperator(Operator[LabelRerankParams]):
     ) -> Sequence[Evidence]:
         pats = self.patterns[params.topic]
         ranked = list(inputs[0].evidence)
-        ordered = sorted(range(len(ranked)), key=lambda i: (not self._matches(ranked[i], pats), i))
+        hit = [self._matches(e, pats) for e in ranked]
+        ordered = sorted(range(len(ranked)), key=lambda i: (not hit[i], i))
+        if params.exclusive and any(hit):
+            ordered = [i for i in ordered if hit[i]]
         return [
             ranked[i].model_copy(update={"retrieval_node_id": ctx.signature, "created_at": ctx.now})
             for i in ordered[: params.top_k]
