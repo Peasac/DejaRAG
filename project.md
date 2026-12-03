@@ -422,3 +422,11 @@ Proceed to a paper **only if** the engine beats exact operator caching on meanin
 - `e2e --bench edgar` now defaults to the Phase 20 selection: facts, no-prefix world, 40 passages, headers, num_ctx 16384. The Phase 18-20 commands need explicit flags to be reproduced (`--max-evidence 12 --no-headers`, `--num-ctx 4096` before Phase 20).
 - Asking for headers from a world without them, or with free-text answers, is now an error instead of silently doing nothing.
 - Library default cap stays 12: a larger one needs a matching model context.
+
+**Phase 22 pre-registration: permission-aware cache baselines (2026-12-04, before any run)**
+- Why: every cache DeltaQuery was compared with ignores permissions, so "0 vs 24-46% bad turns" does not show that its mechanism is needed. Three simple permission-aware caches, all = exact_versioned plus one rule: `exact_scope` (whole-scope policy version in the key), `exact_postfilter` (drop revoked evidence from hits), `exact_provenance` (reject a hit whose own evidence contains a revoked source, or that was computed while a now-readable source was hidden).
+- Runs: EDGAR test split, planner R3, bge-m3, no-prefix world, 1 trial (ops, recall and output are deterministic), cold and warm; synthetic test split, planner C, 1 trial, cold. Systems: deltaquery, full, exact_versioned, the three above.
+- Report: stale-turn rate; retrieval ops per turn and ratio deltaquery / each safe baseline with bootstrap intervals over sequences; slot recall; share of turns whose ordered output equals full re-execution (new `output_key` in the log).
+- Prediction (by argument, not data): exact_scope safe and more expensive than deltaquery; exact_postfilter safe, cheapest, but output differs from full after revocations; exact_provenance safe, output equal to full, and **no more ops than deltaquery**, because a revoked source inside a step's result is always inside its eligible set but not conversely.
+- Consequence fixed in advance: if exact_provenance is safe, output-identical and costs the same or less, precise invalidation as built is **not** a contribution, and no paper claim may rest on it. Adopting the rule in DeltaQuery would then be a separate, later change.
+- Benchmark bias to report: each sequence has at most one revocation, aimed at a section holding gold for the current question; no restorations inside a sequence.
