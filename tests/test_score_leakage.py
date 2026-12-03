@@ -74,3 +74,23 @@ def test_bm25_depends_on_every_revocation_in_its_domain() -> None:
 
 def test_no_searchable_candidates_returns_nothing() -> None:
     assert _bm25(VISIBLE, frozenset({"p1", "p2", "p3"}), None) == []
+
+
+def test_revoking_a_document_outside_the_result_can_change_the_result() -> None:
+    """Why reuse must not check only the documents *in* a cached result: the statistics are a
+    function of every candidate, so `exact_provenance` (eval baseline) is not exact."""
+    docs = [
+        _doc("a", "merger filler"),
+        _doc("b", "layoff filler"),
+        _doc("c", "layoff filler"),
+        *[_doc(f"z{i}", "merger " + "pad " * 60) for i in range(4)],
+    ]
+    top = dict(query="merger layoff", top_k=1, entity=None, access_scope="pub")
+    index = BM25Index(PassageSet(Corpus(docs)))
+    gone = frozenset({"z0", "z1", "z2", "z3"})
+    before = [p.source_id for p, _ in index.search(**top)]  # type: ignore[arg-type]
+    after = [p.source_id for p, _ in index.search(**top, exclude_sources=gone)]  # type: ignore[arg-type]
+    assert not set(before) & gone  # nothing revoked was in the result...
+    assert before != after  # ...yet the result changes
+    params = BM25Params(query="merger layoff", top_k=1, entity=None)
+    assert BM25Operator(index).access_dependencies(params, "pub", gone) == gone  # so we rerun

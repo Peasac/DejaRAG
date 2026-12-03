@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 348" width="860" height="348" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<title id="t">Searches per turn on SEC filings</title>
+<desc id="d">Search everything again: 5.32; Cache, cleared on any permission change: 3.53; DeltaQuery: 3.16; Cache, provenance rule: 3.16 same output here, not guaranteed; Cache, revoked passages filtered out: 2.82 different output on 20% of turns; Cache, ignores permissions: 2.82 23% of turns stale or revoked</desc>
+<style>.bg{fill:#ffffff}.ink{fill:#191919}.sub{fill:#666666}.ok{fill:#257de0}.bad{fill:#b5b4ae}.ax{stroke:#d5d4ce}@media (prefers-color-scheme:dark){.bg{fill:#191919}.ink{fill:#efefef}.sub{fill:#9c9c9c}.ok{fill:#338ced}.bad{fill:#6b6a65}.ax{stroke:#45443f}}</style>
+<rect class="bg" width="860" height="348"/>
+<text class="ink" x="20" y="30" font-size="17" font-weight="600">Searches per turn on SEC filings</text>
+<text class="sub" x="20" y="52" font-size="13">Test split, 507 turns, empty cache per sequence. Lower is less work. Gray: output differs from searching everything.</text>
+<text class="ink" x="288" y="94" font-size="13" text-anchor="end">Search everything again</text>
+<path class="ok" d="M300,79h286.2a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-286.2z"><title>Search everything again: 5.321 searches per turn</title></path>
+<text class="ink" x="598.2" y="94" font-size="13">5.32</text>
+<text class="ink" x="288" y="134" font-size="13" text-anchor="end">Cache, cleared on any permission change</text>
+<path class="ok" d="M300,119h188.6a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-188.6z"><title>Cache, cleared on any permission change: 3.531 searches per turn</title></path>
+<text class="ink" x="500.6" y="134" font-size="13">3.53</text>
+<text class="ink" x="288" y="174" font-size="13" text-anchor="end" font-weight="600">DeltaQuery</text>
+<path class="ok" d="M300,159h168.1a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-168.1z"><title>DeltaQuery: 3.156 searches per turn</title></path>
+<text class="ink" x="480.1" y="174" font-size="13">3.16</text>
+<text class="ink" x="288" y="214" font-size="13" text-anchor="end">Cache, provenance rule</text>
+<path class="ok" d="M300,199h168.1a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-168.1z"><title>Cache, provenance rule: 3.156 searches per turn; same output here, not guaranteed</title></path>
+<text class="ink" x="480.1" y="214" font-size="13">3.16<tspan class="sub" dx="8">same output here, not guaranteed</tspan></text>
+<text class="ink" x="288" y="254" font-size="13" text-anchor="end">Cache, revoked passages filtered out</text>
+<path class="bad" d="M300,239h149.9a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-149.9z"><title>Cache, revoked passages filtered out: 2.821 searches per turn; different output on 20% of turns</title></path>
+<text class="ink" x="461.9" y="254" font-size="13">2.82<tspan class="sub" dx="8">different output on 20% of turns</tspan></text>
+<text class="ink" x="288" y="294" font-size="13" text-anchor="end">Cache, ignores permissions</text>
+<path class="bad" d="M300,279h149.9a4,4 0 0 1 4,4v12a4,4 0 0 1 -4,4h-149.9z"><title>Cache, ignores permissions: 2.821 searches per turn; 23% of turns stale or revoked</title></path>
+<text class="ink" x="461.9" y="294" font-size="13">2.82<tspan class="sub" dx="8">23% of turns stale or revoked</tspan></text>
+<line class="ax" x1="300" x2="300" y1="74" y2="306"/>
+<text class="sub" x="20" y="334" font-size="12">Same retrieval plan for every system; blue bars gave the same output as searching everything on all 507 turns.</text></svg>
