@@ -15,7 +15,8 @@ the same operators, so differences come only from what they reuse.
                    left shorter than top_k)
 - exact_provenance exact_versioned, with a hit accepted only if none of its own evidence is
                    revoked now and nothing hidden when it was computed is readable again. Output
-                   exact when a passage's score does not depend on the other passages.
+                   exact only if a passage's score does not depend on the other passages; BM25
+                   with candidate statistics (Phase 23) does.
 - semantic         answer-level cache: if the rendered question's embedding is within a cosine
                    threshold of a cached question, return that turn's evidence; else run fully
 - conv_hybrid      one rewritten query per turn (bm25 + dense over everything, rrf); no

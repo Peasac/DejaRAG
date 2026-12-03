@@ -4,6 +4,11 @@ Determinism: query terms are deduplicated and sorted before scoring (so float su
 is fixed), and ties are broken by (source_id, span start). Because scoring only depends on the
 *set* of query tokens, the canonical query is that sorted token set; two queries that tokenize
 to the same set therefore share a signature, and that equivalence is exact, not approximate.
+
+Security: document frequencies and average length are computed per search, over the candidate
+passages only (same scope, not revoked, same entity filter). With corpus-wide statistics the
+scores, and so the order, of visible passages would reveal which words hidden passages contain
+(Buettcher & Clarke, FAST 2005). A result is therefore a function of the candidates alone.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from deltaquery.operators.base import (
 )
 
 TOKENIZER_VERSION = "casefold-alnum-v1"
+STATS_VERSION = "candidates-v1"  # was corpus-wide, which leaked hidden passages
 _TOKEN = re.compile(r"[a-z0-9]+")
 
 
@@ -68,18 +74,13 @@ class BM25Index:
         self.snapshot_id = passages.source_snapshot
         self._tf = [Counter(tokenize(p.text)) for p in passages.passages]
         self._len = [sum(tf.values()) for tf in self._tf]
-        self._avgdl = (sum(self._len) / len(self._len)) if self._len else 0.0
-        df: Counter[str] = Counter()
-        for tf in self._tf:
-            df.update(tf.keys())
-        n = len(self._tf)
-        self._idf = {t: math.log((n - d + 0.5) / (d + 0.5) + 1.0) for t, d in df.items()}
         self.version = hash_canonical(
             "index",
             {
                 "kind": "bm25",
                 "passages": passages.version,
                 "tokenizer": TOKENIZER_VERSION,
+                "stats": STATS_VERSION,
                 "k1": k1,
                 "b": b,
             },
@@ -96,16 +97,23 @@ class BM25Index:
     ) -> list[tuple[Passage, float]]:
         terms = sorted(set(tokenize(query)))
         scored: list[tuple[Passage, float]] = []
-        for i, p in self.passages.candidates(
+        cands = self.passages.candidates(
             entity=entity, access_scope=access_scope, exclude_sources=exclude_sources
-        ):
+        )
+        n = len(cands)
+        avgdl = (sum(self._len[i] for i, _ in cands) / n) if n else 0.0
+        if avgdl == 0.0:
+            return []
+        df = {t: sum(t in self._tf[i] for i, _ in cands) for t in terms}
+        idf = {t: math.log((n - d + 0.5) / (d + 0.5) + 1.0) for t, d in df.items()}
+        for i, p in cands:
             tf = self._tf[i]
-            norm = self.k1 * (1 - self.b + self.b * self._len[i] / self._avgdl)
+            norm = self.k1 * (1 - self.b + self.b * self._len[i] / avgdl)
             score = 0.0
             for t in terms:
                 f = tf.get(t, 0)
                 if f:
-                    score += self._idf[t] * f * (self.k1 + 1) / (f + norm)
+                    score += idf[t] * f * (self.k1 + 1) / (f + norm)
             if score > 0:
                 scored.append((p, score))
         return rank(scored, top_k)
@@ -113,7 +121,7 @@ class BM25Index:
 
 class BM25Operator(Operator[BM25Params]):
     name = "bm25"
-    version = "1"
+    version = "2"
     output_contract = RANKED_PASSAGES
     params_model = BM25Params
     min_inputs = 0
@@ -133,9 +141,9 @@ class BM25Operator(Operator[BM25Params]):
     def access_dependencies(
         self, params: BM25Params, access_scope: str, revoked: frozenset[str]
     ) -> frozenset[str]:
-        # A passage's score does not depend on which other passages are excluded (IDF and
-        # length stats are over the whole passage set), so only revocations inside the
-        # filtered domain can change the top-k.
+        # Scores and statistics are functions of the candidate passages alone, so only
+        # revocations inside the filtered domain can change the result. Any of them can, even
+        # one whose passages are not in the result (it changes the statistics).
         domain = self.index.passages.domain_sources(entity=params.entity, access_scope=access_scope)
         return revoked & domain
 
