@@ -9,6 +9,13 @@ the same operators, so differences come only from what they reuse.
                    snapshot/index/model versions and of the access policy
 - exact_versioned  exact_naive + snapshot/index/model versions in the key (a competent exact
                    operator cache). Unaware of the access policy. The decisive baseline.
+- exact_scope      exact_versioned + the scope's whole policy version in the key (any permission
+                   change empties the cache for that scope)
+- exact_postfilter exact_versioned, with revoked sources removed from each hit (results can be
+                   left shorter than top_k)
+- exact_provenance exact_versioned, with a hit accepted only if none of its own evidence is
+                   revoked now and nothing hidden when it was computed is readable again. Output
+                   exact when a passage's score does not depend on the other passages.
 - semantic         answer-level cache: if the rendered question's embedding is within a cosine
                    threshold of a cached question, return that turn's evidence; else run fully
 - conv_hybrid      one rewritten query per turn (bm25 + dense over everything, rrf); no
@@ -207,6 +214,29 @@ class CacheKeyConfig:
     # "none": access policy not in the key; "scope": the scope's whole policy version;
     # "precise": only the revocations the operator's own result can depend on.
     policy: str = "none"
+    # What to do with a hit under the current revocations: "none" serves it as is, "postfilter"
+    # drops revoked evidence from it, "provenance" rejects it if any of its evidence is revoked.
+    on_hit: str = "none"
+
+
+@dataclass(frozen=True)
+class CacheEntry:
+    evidence: tuple[Evidence, ...]
+    revoked: frozenset[str]  # sources hidden from the computation
+
+
+def accept_hit(
+    entry: CacheEntry, cfg: CacheKeyConfig, revoked: frozenset[str]
+) -> tuple[Evidence, ...] | None:
+    """The evidence to serve from a hit, or None to recompute."""
+    if cfg.on_hit == "postfilter":
+        return tuple(e for e in entry.evidence if e.source_id not in revoked)
+    if cfg.on_hit == "provenance":
+        if not entry.revoked <= revoked:  # a source hidden then is readable now
+            return None
+        if any(e.source_id in revoked for e in entry.evidence):
+            return None
+    return entry.evidence
 
 
 def _registry(ops: Sequence[Operator[Any]]) -> dict[tuple[Any, ...], Operator[Any]]:
@@ -245,7 +275,7 @@ def _art(
 async def run_plan_cached(
     plan: Plan,
     registry: dict[tuple[Any, ...], Operator[Any]],
-    cache: dict[str, tuple[Evidence, ...]] | None,
+    cache: dict[str, CacheEntry] | None,
     cfg: CacheKeyConfig,
     policy: AccessPolicy,
 ) -> tuple[Artifact, int, int, int]:
@@ -281,7 +311,9 @@ async def run_plan_cached(
             )
             key_parts["policy"] = sorted(deps)
         key = hash_canonical("bench-cache", key_parts)
-        hit = cache.get(key) if cache is not None else None
+        revoked = policy.revoked_sources(node.access_scope)
+        entry = cache.get(key) if cache is not None else None
+        hit = accept_hit(entry, cfg, revoked) if entry is not None else None
         if hit is not None:
             ev = hit
             was_reused = True
@@ -290,11 +322,11 @@ async def run_plan_cached(
                 signature=key,
                 access_scope=node.access_scope,
                 now=now,
-                excluded_sources=policy.revoked_sources(node.access_scope),
+                excluded_sources=revoked,
             )
             ev = tuple(await op.run(op.parse_params(node.canonical_parameters), inputs, ctx))
             if cache is not None:
-                cache[key] = ev
+                cache[key] = CacheEntry(ev, revoked)
             was_reused = False
         return _art(key, op, node, inputs, ev, now), was_reused
 
@@ -318,7 +350,7 @@ class CacheSystem:
         self.name = name
         self.cfg = cfg
         self.registry = _registry(env.operators())
-        self.cache: dict[str, tuple[Evidence, ...]] = {}
+        self.cache: dict[str, CacheEntry] = {}
 
     async def reset(self) -> None:
         self.cache = {}
@@ -438,6 +470,9 @@ def all_systems(env: Env) -> list[System]:
         DeltaQuerySystem(env, name="dq_no_sufficiency", sufficiency=False),
         CacheSystem(env, "exact_naive", CacheKeyConfig(inputs=True, versions=False)),
         CacheSystem(env, "exact_versioned", CacheKeyConfig(inputs=True, versions=True)),
+        CacheSystem(env, "exact_scope", CacheKeyConfig(policy="scope")),
+        CacheSystem(env, "exact_postfilter", CacheKeyConfig(on_hit="postfilter")),
+        CacheSystem(env, "exact_provenance", CacheKeyConfig(on_hit="provenance")),
         SemanticCacheSystem(env, 0.95),
         ConversationalHybridSystem(env),
         CacheSystem(

@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from deltaquery.canonical import hash_canonical
 from deltaquery.compiler.compiler import CompileError, IntentCompiler
 from deltaquery.compiler.intent import Attribute, Dimension, Intent
 from deltaquery.domain import Domain
@@ -197,6 +198,14 @@ async def run_oracle(
                             "reused_nodes": out.reused_nodes,
                             "retrieval_ops": out.retrieval_ops,
                             "seconds": out.seconds,
+                            # ordered output identity, to compare with full re-execution
+                            "output_key": hash_canonical(
+                                "bench-output",
+                                [
+                                    [e.source_id, e.source_version, e.span.start, e.span.end]
+                                    for e in out.evidence
+                                ],
+                            ),
                             **score_evidence(
                                 out.evidence, gold_cache[gk], versions[state.snapshot], revoked
                             ),
