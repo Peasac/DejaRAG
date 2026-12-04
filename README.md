@@ -8,6 +8,8 @@ versions or permissions changed are run again.
 
 Research prototype; nothing here claims novelty. New to the topic? Start with
 [`notes/`](notes/README.md). Design and full decision log, including mistakes: [`project.md`](project.md).
+Write-up with all results, including the negative ones:
+[`report/deltaquery-report.md`](report/deltaquery-report.md).
 
 ## See it
 
