@@ -144,4 +144,6 @@ cd web && npm install && npm run dev     # http://localhost:3000
 - FinCacheServe (arXiv 2607.26076) already does version-checked answer caching on SEC filings, and
   permission-aware RAG caches exist. We found no work combining partial reuse on revised questions
   with both document and permission changes, after a first-pass search only.
+- Sharing ranked results across users with different permissions (Phase 24 in `project.md`) was
+  exact but saved only 14-15% over the best exact baseline, short of the 25% set in advance.
 - Placeholder authentication; per-process cache; one new document reruns all searches.
