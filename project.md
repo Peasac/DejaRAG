@@ -467,3 +467,17 @@ Proceed to a paper **only if** the engine beats exact operator caching on meanin
 - **Pass rule (fixed now):** `cert` is exact on every turn, and needs >= 25% fewer retrieval operations than `same_vis` (mean over the three seeds) at **both** r = 0.1 and r = 0.3. Otherwise the sharing idea is dropped, and any write-up is a benchmark/negative-result report.
 - Expectation by argument: the saving is capped near the dense share of operations (about half), and is largest when users see different things; `same_vis` already shares everything between users who see the same documents in a step's domain.
 - Known limits: simulated permissions; one domain; dense-only certificates; timing and cache-hit side channels not addressed (computing over hidden passages is invisible in results by the equality check, not in timing).
+
+**Phase 24 results (2026-12-04, run 20261204T163304Z, `results/deltabench/sharing.jsonl`): FAIL**
+- Exactness held: `per_user`, `same_vis` and `cert` matched `full` on 507/507 turns in all 9 runs.
+- Retrieval operations per turn, mean of 3 seeds (`full` 5.321 and `per_user` 2.627 in every run):
+
+  | r | same_vis | cert | cert saving vs same_vis (per seed) |
+  |---|---:|---:|---|
+  | 0.1 | 1.479 | 1.252 | 15.3% (17.4, 10.7, 18.0) |
+  | 0.3 | 1.801 | 1.556 | 13.6% (11.3, 7.3, 22.4) |
+  | 0.5 (stress) | 1.870 | 1.732 | 7.4% (5.5, 11.4, 5.2) |
+
+- Verdict: below the 25% bar at both realistic levels, so the sharing idea is dropped as a paper claim. Cause: after removing a user's hidden sources, the top-2k list often had fewer than k visible items (falls back to search; 23-222 of attempts per run, growing with r). A larger K' was not tried; choosing it now would be tuning on these results.
+- Exploratory, not pre-registered: `same_vis` (DeltaQuery's step keys with per-step hidden sets) needed 43.7% / 31.4% / 28.8% fewer operations than `per_user` at r = 0.1 / 0.3 / 0.5. Not compared with a cache shared per identical-access group (the obvious stronger baseline), so not a claim.
+- Any write-up is a benchmark and negative-result report.
