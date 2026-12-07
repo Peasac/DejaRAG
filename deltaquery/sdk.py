@@ -110,5 +110,8 @@ class Runtime:
             generator=generator,
         )
 
+    def resolver(self) -> SpanResolver:
+        return SpanResolver(self.passages)
+
     async def close(self) -> None:
         await self.store.close()

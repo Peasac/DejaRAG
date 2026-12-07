@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Protocol
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -28,10 +28,10 @@ from deltaquery.api.views import (
     turn_view,
 )
 from deltaquery.compiler.compiler import CompileError
-from deltaquery.evidence.access import AccessDenied
+from deltaquery.evidence.access import AccessDenied, AccessPolicy
+from deltaquery.evidence.store import EvidenceStore
 from deltaquery.runtime.answer import SpanResolver
 from deltaquery.runtime.models import PlanValidationError
-from deltaquery.sdk import Runtime
 from deltaquery.session import Session, SupersededError, VersionConflict
 
 
@@ -73,10 +73,21 @@ def principal_header(x_principal: Annotated[str | None, Header()] = None) -> str
 Principal = Annotated[str, Depends(principal_header)]
 
 
-def create_app(runtime: Runtime) -> FastAPI:
+class Backend(Protocol):
+    """What the API needs: `deltaquery.sdk.Runtime`, or the EDGAR demo (two snapshots)."""
+
+    policy: AccessPolicy
+    store: EvidenceStore
+
+    def session(self, *, scope: str, principal: str) -> Session: ...
+
+    def resolver(self) -> SpanResolver: ...
+
+
+def create_app(runtime: Backend) -> FastAPI:
     app = FastAPI(title="DeltaQuery", version="0.0.1")
     sessions: dict[str, _Entry] = {}
-    resolver = SpanResolver(runtime.passages)
+    resolver = runtime.resolver()
 
     def owned(session_id: str, principal: str) -> _Entry:
         entry = sessions.get(session_id)
@@ -87,6 +98,8 @@ def create_app(runtime: Runtime) -> FastAPI:
         except AccessDenied as exc:
             raise HTTPException(403, str(exc)) from exc
         return entry
+
+    app.state.owned = owned  # for extra routes (e.g. the demo) that act on a session
 
     @app.post("/sessions", status_code=201)
     async def create_session(body: CreateSession, principal: Principal) -> SessionCreated:

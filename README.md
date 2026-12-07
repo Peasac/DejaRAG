@@ -27,6 +27,41 @@ uv run python examples/demo.py      # no network, no LLM
 ```
 (shortened; the script prints every step)
 
+## Live demo on SEC filings
+
+```
+uv run python -m deltaquery.demo           # API on :8000 (needs the EDGAR build + Ollama)
+cd web && npm install && npm run dev       # http://localhost:3000
+```
+
+Six companies, both yearly 10-Ks, a local model. Ask a question, revise it, then use the admin
+actions: revoke a 10-K section or switch to the newer filing. Each turn shows the step graph
+(reused vs run), the cited figures, and how many searches three approaches would have run:
+searching everything, an exact cache that ignores permissions (and whether it would have cited
+revoked text), and DeltaQuery. The cache comparison is computed for display only.
+
+Switch the user to `intern` to see a refusal. Local use only: authentication is a placeholder.
+
+## Use it on top of your own search
+
+`IncrementalSearch` wraps any async search function (vector database, Elasticsearch, a hosted
+API) and sends only the queries whose results can't be reused:
+
+```python
+search = ExternalRetriever("my-index", my_search, data_version="index-2026-12-01")
+inc = IncrementalSearch([search], policy)
+r = await inc.search(
+    ["aws disaster recovery", "gcp disaster recovery"], principal="alice", scope="docs"
+)
+r.searches_run, r.searches_reused, r.evidence
+```
+
+Your function must be deterministic for a given `data_version`, bump that version whenever the
+index changes, and filter revoked sources before ranking. Violations fail loudly rather than
+serving stale results. By default any revocation reruns every step; pass `domain` to rerun only
+the affected ones. Example: `uv run python examples/byo_retriever.py`. Contract details are in
+[`deltaquery/operators/external.py`](deltaquery/operators/external.py).
+
 ## Results on real SEC filings
 
 A benchmark built here from public 10-K filings: 33 companies, two yearly reports each (the newer
@@ -123,7 +158,7 @@ Saturated (recall 1.000), so it cannot tell retrieval quality apart.
 - **Epochs**: a superseded request can never commit.
 
 Python 3.11+, asyncio, Pydantic v2, SQLite, BM25 + dense retrieval, FastAPI, Next.js trace UI,
-local models via Ollama. 184 offline tests.
+local models via Ollama. 196 offline tests.
 
 ## Commands
 
