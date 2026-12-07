@@ -1,9 +1,10 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { PlanGraph } from "@/components/PlanGraph";
 import { AnswerPanel, NodeInspector, Timing, TurnList } from "@/components/Panels";
-import { api, type PlanView, type TurnView } from "@/lib/api";
+import { ComparisonCard, DemoPanel, EventList, type DemoEvent } from "@/components/Demo";
+import { api, type Comparison, type DemoState, type PlanView, type TurnView } from "@/lib/api";
 
 export default function TracePage() {
   const [principal, setPrincipal] = useState("alice");
@@ -18,6 +19,47 @@ export default function TracePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [demo, setDemo] = useState<DemoState | null>(null);
+  const [comparisons, setComparisons] = useState<Comparison[]>([]);
+  const [events, setEvents] = useState<DemoEvent[]>([]);
+
+  // Demo mode: the SEC demo server answers /demo/state; the plain API server does not.
+  useEffect(() => {
+    api
+      .demoState("analyst")
+      .then((s) => {
+        setDemo(s);
+        setPrincipal("analyst");
+        setScope(s.scope);
+      })
+      .catch(() => {});
+  }, []);
+
+  async function refreshComparisons(sid: string) {
+    if (!demo) return;
+    try {
+      setComparisons(await api.comparisons(principal, sid));
+    } catch {
+      /* display only */
+    }
+  }
+
+  async function admin(action: () => Promise<DemoState>, text: string) {
+    const s = await run(action);
+    if (!s) return;
+    setDemo(s);
+    setEvents((prev) => [...prev, { beforeVersion: turns.length + 1, text }]);
+  }
+
+  function resetSession() {
+    setSessionId(null);
+    setTurns([]);
+    setVersion(null);
+    setPlan(null);
+    setComparisons([]);
+    setEvents([]);
+    setError(null);
+  }
 
   const turn = turns.find((t) => t.version === version) ?? null;
   const node = plan?.nodes.find((n) => n.id === nodeId) ?? null;
@@ -74,6 +116,7 @@ export default function TracePage() {
       const t = await api.ask(principal, sessionId, question, turns.length);
       setText("");
       setTurns((prev) => [...prev, t]);
+      await refreshComparisons(sessionId);
       setBusy(false);
       await select(t.version, sessionId);
       return;
@@ -97,12 +140,36 @@ export default function TracePage() {
   return (
     <main className="shell">
       <aside className="sidebar">
-        <h1>DeltaQuery trace</h1>
+        <h1>{demo ? "DeltaQuery: SEC filings demo" : "DeltaQuery trace"}</h1>
         <form onSubmit={startSession} className="stack">
-          <label>
-            Principal <span className="muted small">(dev only, sent as X-Principal)</span>
-            <input value={principal} onChange={(e) => setPrincipal(e.target.value)} disabled={!!sessionId} />
-          </label>
+          {demo ? (
+            <div className="stack">
+              <span className="field-label">Signed in as</span>
+              <div className="seg" role="group" aria-label="User">
+                {Object.entries(demo.principals)
+                  .filter(([p]) => p !== "admin")
+                  .map(([p, desc]) => (
+                    <button
+                      key={p}
+                      type="button"
+                      title={desc}
+                      className={`seg-btn ${principal === p ? "seg-on" : ""}`}
+                      aria-pressed={principal === p}
+                      disabled={!!sessionId}
+                      onClick={() => setPrincipal(p)}
+                    >
+                      {p}
+                    </button>
+                  ))}
+              </div>
+              <span className="muted small">{demo.principals[principal]}</span>
+            </div>
+          ) : (
+            <label>
+              Principal <span className="muted small">(dev only, sent as X-Principal)</span>
+              <input value={principal} onChange={(e) => setPrincipal(e.target.value)} disabled={!!sessionId} />
+            </label>
+          )}
           <label>
             Scope
             <input value={scope} onChange={(e) => setScope(e.target.value)} disabled={!!sessionId} />
@@ -112,7 +179,12 @@ export default function TracePage() {
               Start session
             </button>
           ) : (
-            <p className="muted small mono">session {sessionId}</p>
+            <p className="muted small mono">
+              session {sessionId}{" "}
+              <button type="button" className="link-btn" onClick={resetSession}>
+                New session
+              </button>
+            </p>
           )}
         </form>
 
@@ -125,7 +197,13 @@ export default function TracePage() {
                 value={text}
                 readOnly={busy}
                 aria-busy={busy}
-                placeholder={turns.length ? "e.g. Replace Azure with GCP" : "e.g. Compare AWS and Azure DR"}
+                placeholder={
+                  demo
+                    ? demo.examples[Math.min(turns.length, 1)]
+                    : turns.length
+                      ? "e.g. Replace Azure with GCP"
+                      : "e.g. Compare AWS and Azure DR"
+                }
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) ask(e);
@@ -135,7 +213,32 @@ export default function TracePage() {
             <button type="submit" disabled={busy || !text.trim()}>
               {busy ? "Working…" : "Send"}
             </button>
+            {demo && (
+              <div className="chips">
+                {demo.examples.map((ex) => (
+                  <button key={ex} type="button" className="chip chip-example" onClick={() => setText(ex)}>
+                    {ex}
+                  </button>
+                ))}
+              </div>
+            )}
           </form>
+        )}
+        {demo && (
+          <DemoPanel
+            state={demo}
+            busy={busy}
+            onSnapshot={(k) =>
+              k !== demo.snapshot && admin(() => api.setSnapshot(k), `Switched to the ${demo.snapshot_labels[String(k)]}`)
+            }
+            onToggleSource={(id, revoked) => {
+              const co = demo.companies.find((c) => c.sources.some((x) => x.source_id === id));
+              const name = co?.sources.find((x) => x.source_id === id)?.name ?? id;
+              return revoked
+                ? admin(() => api.restore(id), `Restored ${co?.name} ${name}`)
+                : admin(() => api.revoke(id), `Revoked ${co?.name} ${name}`);
+            }}
+          />
         )}
         {error && (
           <p className="error" role="alert">
@@ -166,6 +269,13 @@ export default function TracePage() {
               </div>
               <Timing turn={turn} />
             </header>
+            <EventList events={events} version={turn.version} />
+            {demo && (
+              <ComparisonCard
+                c={comparisons.find((c) => c.version === turn.version)}
+                all={comparisons.filter((c) => c.version <= turn.version)}
+              />
+            )}
             <div className="legend">
               <span className="chip chip-executed">executed</span>
               <span className="chip chip-reused">reused</span>
@@ -188,7 +298,15 @@ export default function TracePage() {
           </>
         ) : (
           <div className="empty">
-            <p>Start a session and ask a question. Each revision shows which plan nodes were reused, executed, or removed.</p>
+            {demo ? (
+              <p>
+                Ask about {demo.companies.map((c) => c.name).join(", ")} ({demo.metrics.join(", ").replaceAll("_", " ")}).
+                Then revise the question, revoke a section or switch to the newer filing, and watch which search steps
+                rerun.
+              </p>
+            ) : (
+              <p>Start a session and ask a question. Each revision shows which plan nodes were reused, executed, or removed.</p>
+            )}
           </div>
         )}
       </section>

@@ -86,6 +86,43 @@ export interface TurnView {
   trace: TraceDict;
 }
 
+// SEC demo (deltaquery/demo/edgar.py); absent when the plain API server is running.
+export interface SourceState {
+  source_id: string;
+  name: string;
+  revoked: boolean;
+}
+
+export interface CompanyState {
+  id: string;
+  name: string;
+  fiscal_years: Record<string, string>;
+  sources: SourceState[];
+}
+
+export interface DemoState {
+  scope: string;
+  snapshot: number;
+  snapshot_labels: Record<string, string>;
+  metrics: string[];
+  companies: CompanyState[];
+  principals: Record<string, string>;
+  examples: string[];
+}
+
+export interface Comparison {
+  version: number;
+  snapshot: number;
+  searches_full: number;
+  searches_deltaquery: number;
+  searches_exact_cache: number;
+  exact_cache_revoked_sources: string[];
+  exact_cache_revoked_passages: number;
+  exact_cache_same_output: boolean;
+}
+
+export const DEMO_ADMIN = "admin";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -131,4 +168,13 @@ export const api = {
     ),
   plan: (principal: string, sid: string, version: number) =>
     call<PlanView>(principal, `/sessions/${sid}/plans/${version}`),
+  demoState: (principal: string) => call<DemoState>(principal, "/demo/state"),
+  revoke: (sourceId: string) =>
+    call<DemoState>(DEMO_ADMIN, "/demo/revoke", { method: "POST", body: JSON.stringify({ source_id: sourceId }) }),
+  restore: (sourceId: string) =>
+    call<DemoState>(DEMO_ADMIN, "/demo/restore", { method: "POST", body: JSON.stringify({ source_id: sourceId }) }),
+  setSnapshot: (snapshot: number) =>
+    call<DemoState>(DEMO_ADMIN, "/demo/snapshot", { method: "POST", body: JSON.stringify({ snapshot }) }),
+  comparisons: (principal: string, sid: string) =>
+    call<Comparison[]>(principal, `/demo/sessions/${sid}/comparisons`),
 };
