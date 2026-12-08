@@ -10,14 +10,14 @@ from typing import Any
 
 import pytest
 
-from deltaquery.compiler.intent import Intent
-from deltaquery.compiler.planner import Planner, PlannerConfig
-from deltaquery.eval.synth import SCOPE, World, build_world, gold_keys, source_id
-from deltaquery.eval.systems import PRINCIPAL, Env, new_policy
-from deltaquery.evidence.access import AccessPolicy
-from deltaquery.evidence.store import EvidenceStore
-from deltaquery.operators.claims import extract_claims
-from deltaquery.runtime.executor import ExecutionResult, Executor, NodeStatus
+from dejarag.compiler.intent import Intent
+from dejarag.compiler.planner import Planner, PlannerConfig
+from dejarag.eval.synth import SCOPE, World, build_world, gold_keys, source_id
+from dejarag.eval.systems import PRINCIPAL, Env, new_policy
+from dejarag.evidence.access import AccessPolicy
+from dejarag.evidence.store import EvidenceStore
+from dejarag.operators.claims import extract_claims
+from dejarag.runtime.executor import ExecutionResult, Executor, NodeStatus
 
 
 def run(coro: Any) -> Any:
@@ -52,7 +52,7 @@ def covered_entities(world: World, env: Env) -> list[str]:
     """Entities whose DR branch alone surfaces their exact-RPO paragraph (so the check can
     find a claim). Computed, not assumed: with fused_k=3 the DR branch sometimes ranks the
     pricing paragraph above the RPO paragraph, and then coverage is genuinely absent."""
-    from deltaquery.compiler.intent import Dimension
+    from dejarag.compiler.intent import Dimension
 
     out = []
     p = planner(env, False)

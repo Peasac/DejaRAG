@@ -1,4 +1,4 @@
-# Notes: understanding DeltaQuery from scratch
+# Notes: understanding DejaRAG from scratch
 
 Read these in order. Each one starts from the question it answers, gives the idea with a small
 example, then points at the code.

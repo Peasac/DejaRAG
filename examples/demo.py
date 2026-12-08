@@ -12,19 +12,19 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
-from deltaquery.compiler.intent import Intent
-from deltaquery.compiler.planner import Planner, PlannerConfig
-from deltaquery.evidence.access import AccessDenied, AccessPolicy
-from deltaquery.evidence.corpus import Corpus, PassageSet
-from deltaquery.evidence.store import EvidenceStore
-from deltaquery.operators.bm25 import BM25Index, BM25Operator
-from deltaquery.operators.coverage import ClaimCheckOperator
-from deltaquery.operators.dense import DenseIndex, DenseOperator
-from deltaquery.operators.embedding import HashingEmbedder
-from deltaquery.operators.fusion import RRFOperator
-from deltaquery.operators.merge import MergeOperator
-from deltaquery.operators.rerank import LabelRerankOperator
-from deltaquery.runtime.executor import ExecutionResult, Executor, NodeStatus
+from dejarag.compiler.intent import Intent
+from dejarag.compiler.planner import Planner, PlannerConfig
+from dejarag.evidence.access import AccessDenied, AccessPolicy
+from dejarag.evidence.corpus import Corpus, PassageSet
+from dejarag.evidence.store import EvidenceStore
+from dejarag.operators.bm25 import BM25Index, BM25Operator
+from dejarag.operators.coverage import ClaimCheckOperator
+from dejarag.operators.dense import DenseIndex, DenseOperator
+from dejarag.operators.embedding import HashingEmbedder
+from dejarag.operators.fusion import RRFOperator
+from dejarag.operators.merge import MergeOperator
+from dejarag.operators.rerank import LabelRerankOperator
+from dejarag.runtime.executor import ExecutionResult, Executor, NodeStatus
 
 CORPUS = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "corpus.json"
 SCOPE = "demo"

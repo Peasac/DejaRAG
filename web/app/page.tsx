@@ -140,7 +140,7 @@ export default function TracePage() {
   return (
     <main className="shell">
       <aside className="sidebar">
-        <h1>{demo ? "DeltaQuery: SEC filings demo" : "DeltaQuery trace"}</h1>
+        <h1>{demo ? "DejaRAG: SEC filings demo" : "DejaRAG trace"}</h1>
         <form onSubmit={startSession} className="stack">
           {demo ? (
             <div className="stack">

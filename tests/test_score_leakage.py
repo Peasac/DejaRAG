@@ -6,10 +6,10 @@ import asyncio
 
 import pytest
 
-from deltaquery.evidence.corpus import Corpus, PassageSet, SourceDocument
-from deltaquery.operators.bm25 import BM25Index, BM25Operator, BM25Params
-from deltaquery.operators.dense import DenseIndex
-from deltaquery.operators.embedding import HashingEmbedder
+from dejarag.evidence.corpus import Corpus, PassageSet, SourceDocument
+from dejarag.operators.bm25 import BM25Index, BM25Operator, BM25Params
+from dejarag.operators.dense import DenseIndex
+from dejarag.operators.embedding import HashingEmbedder
 
 
 def _doc(sid: str, text: str, scope: str = "pub", entity: str = "acme") -> SourceDocument:

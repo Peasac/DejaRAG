@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from test_edgar_text import FACTS, FILING, HTML
 
-from deltaquery.compiler.intent import Intent
-from deltaquery.eval.edgar_bench import FINANCE, build_filing, passage_texts, section_of
-from deltaquery.eval.edgar_text import Block
-from deltaquery.evidence.corpus import Corpus, chunk_paragraphs
+from dejarag.compiler.intent import Intent
+from dejarag.eval.edgar_bench import FINANCE, build_filing, passage_texts, section_of
+from dejarag.eval.edgar_text import Block
+from dejarag.evidence.corpus import Corpus, chunk_paragraphs
 
 
 def B(text: str, table: bool = False) -> Block:

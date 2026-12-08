@@ -7,10 +7,10 @@ from typing import Any
 
 from conftest import PRINCIPAL, Rig, make_rig, plan_compare, retrieve
 
-from deltaquery.evidence.models import Artifact
-from deltaquery.operators.bm25 import BM25Index
-from deltaquery.runtime.executor import ExecutionResult, NodeStatus
-from deltaquery.runtime.models import Plan
+from dejarag.evidence.models import Artifact
+from dejarag.operators.bm25 import BM25Index
+from dejarag.runtime.executor import ExecutionResult, NodeStatus
+from dejarag.runtime.models import Plan
 
 
 def run(coro: Any) -> Any:

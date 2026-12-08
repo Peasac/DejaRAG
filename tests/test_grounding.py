@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from deltaquery.compiler.compiler import CompileError, IntentCompiler
-from deltaquery.compiler.grounding import mentions
-from deltaquery.compiler.intent import Dimension, Intent
+from dejarag.compiler.compiler import CompileError, IntentCompiler
+from dejarag.compiler.grounding import mentions
+from dejarag.compiler.intent import Dimension, Intent
 
 VOCAB = {"ardor", "arthas", "delmora", "delwick", "jornix", "pelvane", "kelmora"}
 

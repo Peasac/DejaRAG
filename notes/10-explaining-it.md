@@ -8,7 +8,7 @@
 ## Thirty seconds
 
 > People ask follow-ups, like "swap Microsoft for Google". Normal RAG searches everything again,
-> and simple caches can serve outdated or forbidden text. DeltaQuery fingerprints each search
+> and simple caches can serve outdated or forbidden text. DejaRAG fingerprints each search
 > step, including document versions and permissions, and reuses only what is provably still
 > valid. On real SEC filings it did 41% fewer searches than starting over, with identical output.
 > It didn't beat an exact cache on cost, and a simpler rule tied its invalidation.

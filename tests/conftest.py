@@ -14,18 +14,18 @@ from typing import Any
 
 import pytest
 
-from deltaquery.evidence.access import AccessPolicy
-from deltaquery.evidence.corpus import Corpus, PassageSet
-from deltaquery.evidence.models import Artifact
-from deltaquery.evidence.store import EvidenceStore
-from deltaquery.operators.base import ExecutionContext, Operator
-from deltaquery.operators.bm25 import BM25Index, BM25Operator, BM25Params
-from deltaquery.operators.dense import DenseIndex, DenseOperator, DenseParams
-from deltaquery.operators.embedding import HashingEmbedder
-from deltaquery.operators.fusion import RRFOperator, RRFParams
-from deltaquery.operators.merge import MergeOperator
-from deltaquery.runtime.executor import Executor
-from deltaquery.runtime.models import Node, Plan
+from dejarag.evidence.access import AccessPolicy
+from dejarag.evidence.corpus import Corpus, PassageSet
+from dejarag.evidence.models import Artifact
+from dejarag.evidence.store import EvidenceStore
+from dejarag.operators.base import ExecutionContext, Operator
+from dejarag.operators.bm25 import BM25Index, BM25Operator, BM25Params
+from dejarag.operators.dense import DenseIndex, DenseOperator, DenseParams
+from dejarag.operators.embedding import HashingEmbedder
+from dejarag.operators.fusion import RRFOperator, RRFParams
+from dejarag.operators.merge import MergeOperator
+from dejarag.runtime.executor import Executor
+from dejarag.runtime.models import Node, Plan
 
 CORPUS_PATH = Path(__file__).parent / "fixtures" / "corpus.json"
 DR_QUERY = "disaster recovery failover RPO RTO"

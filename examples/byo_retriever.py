@@ -1,9 +1,9 @@
-"""DeltaQuery as a layer on top of an existing search engine (no network, no LLM).
+"""DejaRAG as a layer on top of an existing search engine (no network, no LLM).
 
     uv run python examples/byo_retriever.py
 
 `my_search` stands in for whatever your RAG app already calls: a vector database, Elasticsearch,
-a hosted search API. DeltaQuery decides which of your queries actually need to reach it.
+a hosted search API. DejaRAG decides which of your queries actually need to reach it.
 """
 
 from __future__ import annotations
@@ -11,10 +11,10 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 
-from deltaquery.canonical import sha256_hex
-from deltaquery.evidence.access import AccessDenied, AccessPolicy
-from deltaquery.incremental import IncrementalSearch, SearchResult
-from deltaquery.operators.external import ExternalRetriever, Hit, SearchRequest
+from dejarag.canonical import sha256_hex
+from dejarag.evidence.access import AccessDenied, AccessPolicy
+from dejarag.incremental import IncrementalSearch, SearchResult
+from dejarag.operators.external import ExternalRetriever, Hit, SearchRequest
 
 DOCS = {
     "aws-dr": "AWS disaster recovery: cross-region replication, RPO of minutes.",

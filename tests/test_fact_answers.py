@@ -9,14 +9,14 @@ from typing import Any
 
 from conftest import SCOPE
 
-from deltaquery.api.views import answer_view
-from deltaquery.compiler.intent import Intent
-from deltaquery.eval.edgar_bench import FINANCE
-from deltaquery.evidence.corpus import Corpus, PassageSet, SourceDocument
-from deltaquery.evidence.models import CoverageType
-from deltaquery.llm.base import LLMError
-from deltaquery.operators.base import ExecutionContext, passage_evidence
-from deltaquery.runtime.answer import (
+from dejarag.api.views import answer_view
+from dejarag.compiler.intent import Intent
+from dejarag.eval.edgar_bench import FINANCE
+from dejarag.evidence.corpus import Corpus, PassageSet, SourceDocument
+from dejarag.evidence.models import CoverageType
+from dejarag.llm.base import LLMError
+from dejarag.operators.base import ExecutionContext, passage_evidence
+from dejarag.runtime.answer import (
     AnswerGenerator,
     FactAnswerGenerator,
     SpanResolver,

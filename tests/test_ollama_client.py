@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-from deltaquery.llm.base import LLMError
-from deltaquery.llm.ollama import OllamaLLM
+from dejarag.llm.base import LLMError
+from dejarag.llm.ollama import OllamaLLM
 
 Handler = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
 

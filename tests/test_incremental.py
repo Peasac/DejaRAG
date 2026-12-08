@@ -9,10 +9,10 @@ from typing import Any
 
 import pytest
 
-from deltaquery.evidence.access import AccessDenied, AccessPolicy
-from deltaquery.evidence.store import DeterminismViolation
-from deltaquery.incremental import IncrementalSearch, SearchResult
-from deltaquery.operators.external import (
+from dejarag.evidence.access import AccessDenied, AccessPolicy
+from dejarag.evidence.store import DeterminismViolation
+from dejarag.incremental import IncrementalSearch, SearchResult
+from dejarag.operators.external import (
     ExternalRetriever,
     Hit,
     RetrieverContractError,

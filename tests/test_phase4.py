@@ -24,24 +24,24 @@ from conftest import (
 )
 from test_acceptance import content
 
-from deltaquery.compiler.compiler import IntentCompiler
-from deltaquery.compiler.planner import Planner, PlannerConfig
-from deltaquery.evidence.access import AccessDenied, AccessPolicy
-from deltaquery.evidence.corpus import Corpus, PassageSet
-from deltaquery.evidence.models import Artifact, Evidence
-from deltaquery.evidence.store import EvidenceStore
-from deltaquery.operators.base import ExecutionContext
-from deltaquery.operators.bm25 import BM25Index, BM25Operator, BM25Params
-from deltaquery.operators.coverage import ClaimCheckOperator
-from deltaquery.operators.dense import DenseIndex, DenseOperator
-from deltaquery.operators.fusion import RRFOperator
-from deltaquery.operators.merge import MergeOperator
-from deltaquery.runtime.answer import AnswerGenerator, ProvenanceError, SpanResolver
-from deltaquery.runtime.executor import ExecutionResult, Executor, NodeStatus
-from deltaquery.runtime.models import FreshnessPolicy, Plan
-from deltaquery.runtime.validate import ReuseContext, reuse_rejection_reason
-from deltaquery.sdk import Runtime
-from deltaquery.session import Session, SupersededError, VersionConflict
+from dejarag.compiler.compiler import IntentCompiler
+from dejarag.compiler.planner import Planner, PlannerConfig
+from dejarag.evidence.access import AccessDenied, AccessPolicy
+from dejarag.evidence.corpus import Corpus, PassageSet
+from dejarag.evidence.models import Artifact, Evidence
+from dejarag.evidence.store import EvidenceStore
+from dejarag.operators.base import ExecutionContext
+from dejarag.operators.bm25 import BM25Index, BM25Operator, BM25Params
+from dejarag.operators.coverage import ClaimCheckOperator
+from dejarag.operators.dense import DenseIndex, DenseOperator
+from dejarag.operators.fusion import RRFOperator
+from dejarag.operators.merge import MergeOperator
+from dejarag.runtime.answer import AnswerGenerator, ProvenanceError, SpanResolver
+from dejarag.runtime.executor import ExecutionResult, Executor, NodeStatus
+from dejarag.runtime.models import FreshnessPolicy, Plan
+from dejarag.runtime.validate import ReuseContext, reuse_rejection_reason
+from dejarag.sdk import Runtime
+from dejarag.session import Session, SupersededError, VersionConflict
 
 ENTITIES = {"aws", "azure", "gcp"}
 Q1 = {"task": "compare", "entities": ["aws", "azure"], "dimensions": ["disaster_recovery"]}
@@ -157,7 +157,7 @@ def test_coarse_mode_invalidates_whole_scope(index: BM25Index, dense_index: Dens
 
 
 def test_unknown_operators_default_to_all_revocations(index: BM25Index) -> None:
-    from deltaquery.operators.base import Operator
+    from dejarag.operators.base import Operator
 
     class Custom(BM25Operator):
         access_dependencies = Operator.access_dependencies  # type: ignore[assignment]
@@ -258,7 +258,7 @@ def test_ttl_expires_and_reverification_renews(index: BM25Index) -> None:
 
 
 def test_planner_applies_ttl_to_pricing_only(index: BM25Index, dense_index: DenseIndex) -> None:
-    from deltaquery.compiler.intent import Intent
+    from dejarag.compiler.intent import Intent
 
     planner = Planner(PlannerConfig(bm25=index, dense=dense_index, access_scope=SCOPE))
     intent = Intent.model_validate(
@@ -270,7 +270,7 @@ def test_planner_applies_ttl_to_pricing_only(index: BM25Index, dense_index: Dens
 
 
 def test_freshness_requires_max_age(index: BM25Index) -> None:
-    from deltaquery.runtime.models import Node
+    from dejarag.runtime.models import Node
 
     raw = retrieve("A", index, "aws").model_dump()
     with pytest.raises(ValueError, match="max_age_s"):

@@ -1,5 +1,5 @@
-// The browser talks only to Next; /api/* is proxied to the local DeltaQuery API.
-const API = process.env.DELTAQUERY_API ?? "http://127.0.0.1:8000";
+// The browser talks only to Next; /api/* is proxied to the local DejaRAG API.
+const API = process.env.DEJARAG_API ?? "http://127.0.0.1:8000";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {

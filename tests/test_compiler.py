@@ -13,19 +13,19 @@ from conftest import PRINCIPAL, SCOPE, TickClock, make_policy
 from pydantic import ValidationError
 from test_acceptance import content
 
-from deltaquery.compiler.compiler import CompileError, IntentCompiler
-from deltaquery.compiler.diff import RevisionKind, diff_intents
-from deltaquery.compiler.intent import Intent, intent_json_schema
-from deltaquery.compiler.planner import OUTPUT_ID, Planner, PlannerConfig
-from deltaquery.evidence.store import EvidenceStore
-from deltaquery.llm.base import LLMError
-from deltaquery.operators.bm25 import BM25Index, BM25Operator
-from deltaquery.operators.coverage import ClaimCheckOperator
-from deltaquery.operators.dense import DenseIndex, DenseOperator
-from deltaquery.operators.fusion import RRFOperator
-from deltaquery.operators.merge import MergeOperator
-from deltaquery.runtime.executor import Executor
-from deltaquery.session import Session, Turn
+from dejarag.compiler.compiler import CompileError, IntentCompiler
+from dejarag.compiler.diff import RevisionKind, diff_intents
+from dejarag.compiler.intent import Intent, intent_json_schema
+from dejarag.compiler.planner import OUTPUT_ID, Planner, PlannerConfig
+from dejarag.evidence.store import EvidenceStore
+from dejarag.llm.base import LLMError
+from dejarag.operators.bm25 import BM25Index, BM25Operator
+from dejarag.operators.coverage import ClaimCheckOperator
+from dejarag.operators.dense import DenseIndex, DenseOperator
+from dejarag.operators.fusion import RRFOperator
+from dejarag.operators.merge import MergeOperator
+from dejarag.runtime.executor import Executor
+from dejarag.session import Session, Turn
 
 ENTITIES = {"aws", "azure", "gcp"}
 RECORDED = json.loads(

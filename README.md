@@ -1,6 +1,9 @@
-# DeltaQuery
+# DejaRAG
 
-**Incremental retrieval for follow-up questions. Like a build system (Bazel), but for RAG.**
+**Déjà vu for retrieval: search once, reuse what's still true.**
+
+Incremental retrieval for follow-up questions, like a build system (Bazel) but for RAG. (Formerly
+DeltaQuery.)
 
 A question is compiled into a graph of search steps. When the user revises it ("replace Azure
 with GCP"), the documents change, or access is revoked, only the steps whose inputs, document
@@ -9,7 +12,7 @@ versions or permissions changed are run again.
 Research prototype; nothing here claims novelty. New to the topic? Start with
 [`notes/`](notes/README.md). Design and full decision log, including mistakes: [`project.md`](project.md).
 Write-up with all results, including the negative ones:
-[`report/deltaquery-report.md`](report/deltaquery-report.md).
+[`report/dejarag-report.md`](report/dejarag-report.md).
 
 ## See it
 
@@ -30,7 +33,7 @@ uv run python examples/demo.py      # no network, no LLM
 ## Live demo on SEC filings
 
 ```
-uv run python -m deltaquery.demo           # API on :8000 (needs the EDGAR build + Ollama)
+uv run python -m dejarag.demo           # API on :8000 (needs the EDGAR build + Ollama)
 cd web && npm install && npm run dev       # http://localhost:3000
 ```
 
@@ -38,7 +41,7 @@ Six companies, both yearly 10-Ks, a local model. Ask a question, revise it, then
 actions: revoke a 10-K section or switch to the newer filing. Each turn shows the step graph
 (reused vs run), the cited figures, and how many searches three approaches would have run:
 searching everything, an exact cache that ignores permissions (and whether it would have cited
-revoked text), and DeltaQuery. The cache comparison is computed for display only.
+revoked text), and DejaRAG. The cache comparison is computed for display only.
 
 Switch the user to `intern` to see a refusal. Local use only: authentication is a placeholder.
 
@@ -60,7 +63,7 @@ Your function must be deterministic for a given `data_version`, bump that versio
 index changes, and filter revoked sources before ranking. Violations fail loudly rather than
 serving stale results. By default any revocation reruns every step; pass `domain` to rerun only
 the affected ones. Example: `uv run python examples/byo_retriever.py`. Contract details are in
-[`deltaquery/operators/external.py`](deltaquery/operators/external.py).
+[`dejarag/operators/external.py`](dejarag/operators/external.py).
 
 ## Results on real SEC filings
 
@@ -74,7 +77,7 @@ the filers' own XBRL tags. Test split: 100 revision sequences, 507 turns.
 |---|---:|---:|---:|
 | Search everything again | 5.321 | 0 | 507 / 507 |
 | Cache cleared on any permission change | 3.531 | 0 | 507 / 507 |
-| **DeltaQuery** | **3.156** | **0** | **507 / 507** |
+| **DejaRAG** | **3.156** | **0** | **507 / 507** |
 | Cache with a provenance rule | 3.156 | 0 | 507 / 507 |
 | Cache, revoked passages filtered out | 2.821 | 0 | 406 / 507 |
 | Version-aware exact cache, ignores permissions | 2.821 | 23% | 390 / 507 |
@@ -95,8 +98,8 @@ seven systems ([report](results/deltabench/report-edgar-20261203T192322Z-77e256.
   revoked document outside a result can change the ranking of the rest (counterexample in
   [`tests/test_score_leakage.py`](tests/test_score_leakage.py)). Our revocations always target a
   section holding the answer, so this benchmark may not expose the difference.
-- With one cache shared across sequences: DeltaQuery 1.191, provenance 1.886, cleared 2.118, full
-  5.321 searches per turn. Not evidence that DeltaQuery beats a well-built provenance cache: ours
+- With one cache shared across sequences: DejaRAG 1.191, provenance 1.886, cleared 2.118, full
+  5.321 searches per turn. Not evidence that DejaRAG beats a well-built provenance cache: ours
   keeps one entry per key, and permissions reset between sequences, which is not how users behave
   ([report](results/deltabench/report-edgar-20261203T194039Z-10c2b5.md)).
 - **Searching takes under 0.1 s of a roughly 8-10 s turn** with a local model, so the time saved
@@ -136,7 +139,7 @@ Results dated before 2026-12-04 in `results/` and `project.md` used the old scor
 ## Synthetic benchmark (40 invented providers)
 
 Rerun on the test split after the fix (750 turns,
-[report](results/deltabench/report-20261203T192057Z-43ce56.md)): DeltaQuery 0 stale turns, 0.557x
+[report](results/deltabench/report-20261203T192057Z-43ce56.md)): DejaRAG 0 stale turns, 0.557x
 the searches of a full re-run, 1.091x a version-aware exact cache, 1.006x the provenance rule.
 Saturated (recall 1.000), so it cannot tell retrieval quality apart.
 
@@ -164,14 +167,14 @@ local models via Ollama. 196 offline tests.
 
 ```
 uv run pytest                                          # offline suite
-uv run python -m deltaquery.eval oracle --planner C    # synthetic benchmark
-uv run python -m deltaquery.eval e2e --n 10            # end to end (local LLM)
+uv run python -m dejarag.eval oracle --planner C    # synthetic benchmark
+uv run python -m dejarag.eval e2e --n 10            # end to end (local LLM)
 ```
 
 Trace UI (local only; the X-Principal header is placeholder authentication):
 
 ```
-uv run python -m deltaquery.api --corpus tests/fixtures/corpus.json --grant alice:demo --entities aws,azure,gcp
+uv run python -m dejarag.api --corpus tests/fixtures/corpus.json --grant alice:demo --entities aws,azure,gcp
 cd web && npm install && npm run dev     # http://localhost:3000
 ```
 

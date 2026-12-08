@@ -1,4 +1,4 @@
-# CLAUDE.md — DeltaQuery RAG
+# CLAUDE.md — DejaRAG
 
 Read `project.md` for the full spec. This file is the working contract for coding in this repo.
 
@@ -19,7 +19,7 @@ Python 3.11+, FastAPI, asyncio, Pydantic v2, SQLite (Postgres later), BM25 + FAI
 
 ## Layout
 ```
-deltaquery/
+dejarag/
   compiler/ runtime/ operators/ evidence/ api/ eval/ web/ tests/
 ```
 - `runtime/`, `evidence/`, `compiler/` must NOT import from `api/` or `web/`, or from any LLM vendor SDK directly.

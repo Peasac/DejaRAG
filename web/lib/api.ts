@@ -1,5 +1,5 @@
-// Typed client for the DeltaQuery API (proxied at /api by next.config.mjs).
-// Shapes mirror deltaquery/api/views.py.
+// Typed client for the DejaRAG API (proxied at /api by next.config.mjs).
+// Shapes mirror dejarag/api/views.py.
 
 export type Status = "executed" | "reused" | "skipped";
 
@@ -86,7 +86,7 @@ export interface TurnView {
   trace: TraceDict;
 }
 
-// SEC demo (deltaquery/demo/edgar.py); absent when the plain API server is running.
+// SEC demo (dejarag/demo/edgar.py); absent when the plain API server is running.
 export interface SourceState {
   source_id: string;
   name: string;
@@ -114,7 +114,7 @@ export interface Comparison {
   version: number;
   snapshot: number;
   searches_full: number;
-  searches_deltaquery: number;
+  searches_dejarag: number;
   searches_exact_cache: number;
   exact_cache_revoked_sources: string[];
   exact_cache_revoked_passages: number;

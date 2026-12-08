@@ -9,19 +9,19 @@ from typing import Any
 import pytest
 from conftest import CORPUS_PATH, PRINCIPAL, SCOPE, Rig, make_rig, merge, plan_compare, retrieve
 
-from deltaquery.canonical import (
+from dejarag.canonical import (
     CanonicalizationError,
     canonical_json,
     hash_canonical,
     normalize_entity_id,
 )
-from deltaquery.evidence.corpus import Corpus, PassageSet, SourceDocument
-from deltaquery.evidence.models import Artifact, compute_artifact_hash
-from deltaquery.evidence.store import DeterminismViolation
-from deltaquery.operators.base import ParameterError
-from deltaquery.operators.bm25 import BM25Index, BM25Operator
-from deltaquery.runtime.models import Plan, PlanValidationError
-from deltaquery.runtime.signature import node_signature
+from dejarag.evidence.corpus import Corpus, PassageSet, SourceDocument
+from dejarag.evidence.models import Artifact, compute_artifact_hash
+from dejarag.evidence.store import DeterminismViolation
+from dejarag.operators.base import ParameterError
+from dejarag.operators.bm25 import BM25Index, BM25Operator
+from dejarag.runtime.models import Plan, PlanValidationError
+from dejarag.runtime.signature import node_signature
 
 
 def run(coro: Any) -> Any:
@@ -181,7 +181,7 @@ def test_tampered_manifest_fails_hash_check(rig: Rig, index: BM25Index) -> None:
 
 
 def test_memory_cache_and_buffered_touches(index: BM25Index) -> None:
-    from deltaquery.evidence.store import EvidenceStore
+    from dejarag.evidence.store import EvidenceStore
 
     rig = make_rig(index)
     plan = Plan(nodes=(retrieve("A", index, "aws"),), output_id="A")

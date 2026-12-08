@@ -1,7 +1,7 @@
 """SEC demo backend on the fixture corpus: admin actions, refusals and the exact-cache comparison.
 
 The comparison is display-only; these tests check it reports what an exact cache that ignores
-permissions would have done, and that DeltaQuery's own output is unaffected by it.
+permissions would have done, and that DejaRAG's own output is unaffected by it.
 """
 
 from __future__ import annotations
@@ -15,12 +15,12 @@ import pytest
 from conftest import CORPUS_PATH, SCOPE
 from fastapi.testclient import TestClient
 
-from deltaquery.demo.edgar import ADMIN, ANALYST, INTERN, EdgarDemo, create_demo_app
-from deltaquery.domain import DEFAULT_DOMAIN
-from deltaquery.eval.systems import Env
-from deltaquery.evidence.access import AccessPolicy
-from deltaquery.evidence.corpus import Corpus, SourceDocument
-from deltaquery.evidence.store import EvidenceStore
+from dejarag.demo.edgar import ADMIN, ANALYST, INTERN, EdgarDemo, create_demo_app
+from dejarag.domain import DEFAULT_DOMAIN
+from dejarag.eval.systems import Env
+from dejarag.evidence.access import AccessPolicy
+from dejarag.evidence.corpus import Corpus, SourceDocument
+from dejarag.evidence.store import EvidenceStore
 
 INTENT = {"task": "compare", "entities": ["aws", "azure"], "dimensions": ["disaster_recovery"]}
 H = {
@@ -108,8 +108,8 @@ def test_revocation_switch_and_comparison(demo: tuple[TestClient, EdgarDemo]) ->
     assert "aws-dr-rpo" in _evidence_sources(client, sid, 1)
     _ask(client, sid)  # unchanged: everything reused, by both
     (c1, c2) = client.get(f"/demo/sessions/{sid}/comparisons", headers=H[ANALYST]).json()
-    assert c1["searches_deltaquery"] == c1["searches_full"] == c1["searches_exact_cache"] > 0
-    assert c2["searches_deltaquery"] == c2["searches_exact_cache"] == 0
+    assert c1["searches_dejarag"] == c1["searches_full"] == c1["searches_exact_cache"] > 0
+    assert c2["searches_dejarag"] == c2["searches_exact_cache"] == 0
     assert c1["exact_cache_same_output"] and c2["exact_cache_same_output"]
 
     # Only the admin may revoke.
@@ -125,7 +125,7 @@ def test_revocation_switch_and_comparison(demo: tuple[TestClient, EdgarDemo]) ->
     _ask(client, sid)
     assert "aws-dr-rpo" not in _evidence_sources(client, sid, 3)
     c3 = client.get(f"/demo/sessions/{sid}/comparisons", headers=H[ANALYST]).json()[2]
-    assert 0 < c3["searches_deltaquery"] < c3["searches_full"]  # only AWS work reruns
+    assert 0 < c3["searches_dejarag"] < c3["searches_full"]  # only AWS work reruns
     assert c3["searches_exact_cache"] == 0
     assert c3["exact_cache_revoked_sources"] == ["aws-dr-rpo"]
     assert not c3["exact_cache_same_output"]
@@ -138,7 +138,7 @@ def test_revocation_switch_and_comparison(demo: tuple[TestClient, EdgarDemo]) ->
     _ask(client, sid)
     c4 = client.get(f"/demo/sessions/{sid}/comparisons", headers=H[ANALYST]).json()[3]
     assert c4["snapshot"] == 1
-    assert c4["searches_deltaquery"] == c4["searches_full"] == c4["searches_exact_cache"]
+    assert c4["searches_dejarag"] == c4["searches_full"] == c4["searches_exact_cache"]
     assert "aws-dr-rpo" not in _evidence_sources(client, sid, 4)
 
     # Restoring access lets the earlier (pre-revocation) artifacts be valid again.
@@ -146,7 +146,7 @@ def test_revocation_switch_and_comparison(demo: tuple[TestClient, EdgarDemo]) ->
     client.post("/demo/snapshot", json={"snapshot": 0}, headers=H[ADMIN])
     _ask(client, sid)
     c5 = client.get(f"/demo/sessions/{sid}/comparisons", headers=H[ANALYST]).json()[4]
-    assert c5["searches_deltaquery"] == 0
+    assert c5["searches_dejarag"] == 0
     assert "aws-dr-rpo" in _evidence_sources(client, sid, 5)
 
 

@@ -31,7 +31,7 @@ look.
 ## The analogy to remember
 
 Build tools such as Bazel don't recompile everything after an edit. They record what each step
-read, fingerprint those inputs, and rerun only steps whose inputs changed. DeltaQuery does this
+read, fingerprint those inputs, and rerun only steps whose inputs changed. DejaRAG does this
 for retrieval steps, with **document versions and permissions as inputs too**.
 
 ## The rule that decides every close call

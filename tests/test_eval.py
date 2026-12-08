@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from deltaquery.compiler.intent import Intent
-from deltaquery.eval.report import load, render
-from deltaquery.eval.runner import fact_patterns, run_oracle, score_evidence
-from deltaquery.eval.synth import (
+from dejarag.compiler.intent import Intent
+from dejarag.eval.report import load, render
+from dejarag.eval.runner import fact_patterns, run_oracle, score_evidence
+from dejarag.eval.synth import (
     GOLD_PARAGRAPHS,
     SCOPE,
     build_world,
@@ -54,7 +54,7 @@ def test_sequences_are_deterministic_and_valid(world: Any) -> None:
 
 
 def test_gold_passages_contain_the_facts(world: Any) -> None:
-    from deltaquery.compiler.intent import Dimension
+    from dejarag.compiler.intent import Dimension
 
     corpus = world.corpus(0)
     docs = {d.source_id: d for d in corpus.documents}
@@ -77,7 +77,7 @@ def test_gold_passages_contain_the_facts(world: Any) -> None:
 def test_score_evidence_flags_outdated_and_revoked() -> None:
     from datetime import UTC, datetime
 
-    from deltaquery.evidence.models import CoverageType, Evidence, Span
+    from dejarag.evidence.models import CoverageType, Evidence, Span
 
     def ev(sid: str, ver: str) -> Evidence:
         return Evidence(
@@ -112,17 +112,17 @@ def test_small_oracle_run_sanity(world: Any, tmp_path: Path) -> None:
         by[(r["system"], r["seq"], r["step"])] = r
         totals[r["system"]]["stale"] += r["stale"]
         totals[r["system"]]["ops"] += r["retrieval_ops"]
-    # Safety: deltaquery and full re-execution never cite stale or revoked evidence.
-    assert totals["deltaquery"]["stale"] == 0 and totals["full"]["stale"] == 0
+    # Safety: dejarag and full re-execution never cite stale or revoked evidence.
+    assert totals["dejarag"]["stale"] == 0 and totals["full"]["stale"] == 0
     # The naive and policy-unaware caches do (the scenarios exist in the data).
     assert totals["exact_naive"]["stale"] > 0 and totals["exact_versioned"]["stale"] > 0
-    # Reuse never changes what deltaquery returns relative to full re-execution.
+    # Reuse never changes what dejarag returns relative to full re-execution.
     for (sysname, seq, step), r in by.items():
-        if sysname == "deltaquery":
+        if sysname == "dejarag":
             f = by[("full", seq, step)]
             assert r["recall"] == f["recall"] and r["n_evidence"] == f["n_evidence"]
             assert r["retrieval_ops"] <= f["retrieval_ops"]
-    assert totals["deltaquery"]["ops"] < totals["full"]["ops"]
+    assert totals["dejarag"]["ops"] < totals["full"]["ops"]
     text = render(meta, rows)
     assert "Go / no-go" in text and "exact_versioned" in text
     json.dumps(meta)

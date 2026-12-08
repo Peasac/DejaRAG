@@ -8,16 +8,16 @@ from datetime import UTC, datetime
 
 from conftest import SCOPE
 
-from deltaquery.compiler.intent import Intent
-from deltaquery.compiler.planner import PLANNER_VARIANTS, Planner, PlannerConfig
-from deltaquery.eval.edgar_bench import FINANCE
-from deltaquery.evidence.corpus import Corpus, PassageSet, SourceDocument
-from deltaquery.evidence.models import Artifact, CoverageType
-from deltaquery.operators.base import ExecutionContext, passage_evidence
-from deltaquery.operators.bm25 import BM25Index
-from deltaquery.operators.dense import DenseIndex
-from deltaquery.operators.embedding import HashingEmbedder
-from deltaquery.operators.rerank import LabelRerankOperator, row_label
+from dejarag.compiler.intent import Intent
+from dejarag.compiler.planner import PLANNER_VARIANTS, Planner, PlannerConfig
+from dejarag.eval.edgar_bench import FINANCE
+from dejarag.evidence.corpus import Corpus, PassageSet, SourceDocument
+from dejarag.evidence.models import Artifact, CoverageType
+from dejarag.operators.base import ExecutionContext, passage_evidence
+from dejarag.operators.bm25 import BM25Index
+from dejarag.operators.dense import DenseIndex
+from dejarag.operators.embedding import HashingEmbedder
+from dejarag.operators.rerank import LabelRerankOperator, row_label
 
 ROWS = [
     "Products | 300,000 | 290,000",

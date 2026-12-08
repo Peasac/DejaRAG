@@ -10,17 +10,17 @@ import pytest
 from conftest import SCOPE
 from pydantic import ValidationError
 
-from deltaquery.compiler.compiler import IntentCompiler, system_prompt
-from deltaquery.compiler.grounding import mentions
-from deltaquery.compiler.intent import Intent, intent_json_schema
-from deltaquery.compiler.planner import Planner, PlannerConfig
-from deltaquery.domain import CLOUD, AttributeSpec, Domain, TopicSpec
-from deltaquery.evidence.corpus import PassageSet
-from deltaquery.operators.base import ParameterError
-from deltaquery.operators.bm25 import BM25Index
-from deltaquery.operators.claims import compile_patterns, extract_claims
-from deltaquery.operators.coverage import ClaimCheckOperator
-from deltaquery.operators.dense import DenseIndex
+from dejarag.compiler.compiler import IntentCompiler, system_prompt
+from dejarag.compiler.grounding import mentions
+from dejarag.compiler.intent import Intent, intent_json_schema
+from dejarag.compiler.planner import Planner, PlannerConfig
+from dejarag.domain import CLOUD, AttributeSpec, Domain, TopicSpec
+from dejarag.evidence.corpus import PassageSet
+from dejarag.operators.base import ParameterError
+from dejarag.operators.bm25 import BM25Index
+from dejarag.operators.claims import compile_patterns, extract_claims
+from dejarag.operators.coverage import ClaimCheckOperator
+from dejarag.operators.dense import DenseIndex
 
 DB = Domain(
     name="databases",
@@ -143,7 +143,7 @@ def test_domain_fingerprint_tracks_every_field() -> None:
 
 
 def test_schema_for_a_domain_without_attributes_has_no_empty_enums() -> None:
-    from deltaquery.eval.edgar_bench import FINANCE
+    from dejarag.eval.edgar_bench import FINANCE
 
     schema = intent_json_schema({"aapl", "msft"}, FINANCE)
     assert schema["properties"]["constraints"]["maxItems"] == 0

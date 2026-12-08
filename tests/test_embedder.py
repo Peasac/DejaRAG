@@ -10,10 +10,10 @@ from typing import Any
 
 from test_ollama_client import _read_request, _response, _serve
 
-from deltaquery.evidence.corpus import PassageSet
-from deltaquery.llm.ollama import OllamaEmbedder
-from deltaquery.operators.dense import DenseIndex
-from deltaquery.operators.embedding import CachedEmbedder, HashingEmbedder
+from dejarag.evidence.corpus import PassageSet
+from dejarag.llm.ollama import OllamaEmbedder
+from dejarag.operators.dense import DenseIndex
+from dejarag.operators.embedding import CachedEmbedder, HashingEmbedder
 
 
 class Counting(HashingEmbedder):

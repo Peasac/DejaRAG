@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from test_fact_answers import _setup
 
-from deltaquery.eval.systems import CacheEntry, CacheKeyConfig, accept_hit
+from dejarag.eval.systems import CacheEntry, CacheKeyConfig, accept_hit
 
 NONE: frozenset[str] = frozenset()
 

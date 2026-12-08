@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from deltaquery.eval.paraphrase import apply_texts, build_sheet, parse_sheet, select
-from deltaquery.eval.synth import build_world, generate_sequences
+from dejarag.eval.paraphrase import apply_texts, build_sheet, parse_sheet, select
+from dejarag.eval.synth import build_world, generate_sequences
 
 
 def test_sheet_round_trip_and_hides_template_wording() -> None:
