@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from deltaquery.eval.edgar import EdgarError, Filing, user_agent
-from deltaquery.eval.edgar_probe import probe_filing
-from deltaquery.eval.edgar_text import extract_blocks, parse_contexts
+from dejarag.eval.edgar import EdgarError, Filing, user_agent
+from dejarag.eval.edgar_probe import probe_filing
+from dejarag.eval.edgar_text import extract_blocks, parse_contexts
 
 HTML = """<html><body>
 <div style="display:none"><ix:header><ix:resources>
@@ -75,5 +75,5 @@ def test_user_agent_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SEC_USER_AGENT", "no-email-here")
     with pytest.raises(EdgarError):
         user_agent()
-    monkeypatch.setenv("SEC_USER_AGENT", "DeltaQuery research a@b.org")
-    assert user_agent() == "DeltaQuery research a@b.org"
+    monkeypatch.setenv("SEC_USER_AGENT", "DejaRAG research a@b.org")
+    assert user_agent() == "DejaRAG research a@b.org"

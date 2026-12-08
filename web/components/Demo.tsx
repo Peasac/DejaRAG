@@ -81,7 +81,7 @@ export function ComparisonCard({ c, all }: { c: Comparison | undefined; all: Com
   if (!c) return null;
   const total = (k: keyof Comparison) => all.reduce((n, x) => n + (x[k] as number), 0);
   const full = total("searches_full");
-  const dq = total("searches_deltaquery");
+  const dq = total("searches_dejarag");
   const rows: [string, number, string][] = [
     ["Search everything again", c.searches_full, ""],
     [
@@ -93,7 +93,7 @@ export function ComparisonCard({ c, all }: { c: Comparison | undefined; all: Com
           ? ""
           : "different evidence",
     ],
-    ["DeltaQuery", c.searches_deltaquery, "same evidence as a fresh search"],
+    ["DejaRAG", c.searches_dejarag, "same evidence as a fresh search"],
   ];
   const max = Math.max(1, ...rows.map((r) => r[1]));
   return (
@@ -109,7 +109,7 @@ export function ComparisonCard({ c, all }: { c: Comparison | undefined; all: Com
           {rows.map(([name, v, note]) => {
             const bad = note.startsWith("would cite");
             return (
-              <tr key={name} className={name === "DeltaQuery" ? "bar-dq" : bad ? "bar-bad" : ""}>
+              <tr key={name} className={name === "DejaRAG" ? "bar-dq" : bad ? "bar-bad" : ""}>
                 <th scope="row">{name}</th>
                 <td className="bar-cell">
                   <span className="bar" style={{ width: `${(100 * v) / max}%` }} />
@@ -127,7 +127,7 @@ export function ComparisonCard({ c, all }: { c: Comparison | undefined; all: Com
           {c.exact_cache_revoked_sources.map((s) => (
             <code key={s}>{s}</code>
           ))}
-          , which this user may no longer read. DeltaQuery reran only the affected steps.
+          , which this user may no longer read. DejaRAG reran only the affected steps.
         </p>
       )}
     </section>

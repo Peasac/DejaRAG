@@ -20,17 +20,17 @@ from conftest import (
 )
 from test_acceptance import content
 
-from deltaquery.evidence.corpus import Corpus, PassageSet
-from deltaquery.evidence.models import Artifact, CoverageType, Evidence, Span, compute_artifact_hash
-from deltaquery.evidence.store import EvidenceStore
-from deltaquery.operators.base import ExecutionContext
-from deltaquery.operators.bm25 import BM25Index, BM25Operator
-from deltaquery.operators.dense import DenseIndex, DenseOperator
-from deltaquery.operators.embedding import EmbeddingError, HashingEmbedder
-from deltaquery.operators.fusion import FusionInputError, RRFOperator, RRFParams
-from deltaquery.operators.merge import MergeOperator
-from deltaquery.runtime.executor import ExecutionResult, Executor
-from deltaquery.runtime.models import Plan, PlanValidationError
+from dejarag.evidence.corpus import Corpus, PassageSet
+from dejarag.evidence.models import Artifact, CoverageType, Evidence, Span, compute_artifact_hash
+from dejarag.evidence.store import EvidenceStore
+from dejarag.operators.base import ExecutionContext
+from dejarag.operators.bm25 import BM25Index, BM25Operator
+from dejarag.operators.dense import DenseIndex, DenseOperator
+from dejarag.operators.embedding import EmbeddingError, HashingEmbedder
+from dejarag.operators.fusion import FusionInputError, RRFOperator, RRFParams
+from dejarag.operators.merge import MergeOperator
+from dejarag.runtime.executor import ExecutionResult, Executor
+from dejarag.runtime.models import Plan, PlanValidationError
 
 RETRIEVERS = {"A_lex", "A_dense"}
 

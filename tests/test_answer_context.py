@@ -8,12 +8,12 @@ from datetime import UTC, datetime
 from conftest import SCOPE
 from test_fact_answers import Scripted, _intent, _setup, _texts
 
-from deltaquery.eval.edgar_bench import FINANCE, table_headers
-from deltaquery.eval.edgar_text import extract_blocks
-from deltaquery.evidence.models import Artifact
-from deltaquery.operators.base import ExecutionContext
-from deltaquery.operators.rerank import LabelRerankOperator
-from deltaquery.runtime.answer import FactAnswerGenerator, SpanResolver
+from dejarag.eval.edgar_bench import FINANCE, table_headers
+from dejarag.eval.edgar_text import extract_blocks
+from dejarag.evidence.models import Artifact
+from dejarag.operators.base import ExecutionContext
+from dejarag.operators.rerank import LabelRerankOperator
+from dejarag.runtime.answer import FactAnswerGenerator, SpanResolver
 
 
 def test_header_is_shown_but_never_validates_a_value() -> None:

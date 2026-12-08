@@ -10,11 +10,11 @@ import pytest
 from conftest import CORPUS_PATH, SCOPE
 from fastapi.testclient import TestClient
 
-from deltaquery.api.app import create_app
-from deltaquery.evidence.access import AccessPolicy
-from deltaquery.evidence.corpus import Corpus
-from deltaquery.llm.base import LLMError
-from deltaquery.sdk import Runtime
+from dejarag.api.app import create_app
+from dejarag.evidence.access import AccessPolicy
+from dejarag.evidence.corpus import Corpus
+from dejarag.llm.base import LLMError
+from dejarag.sdk import Runtime
 
 ENTITIES = {"aws", "azure", "gcp"}
 Q1 = {"task": "compare", "entities": ["aws", "azure"], "dimensions": ["disaster_recovery"]}

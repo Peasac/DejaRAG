@@ -8,7 +8,7 @@
 |---|---:|---:|---:|
 | Search everything | 5.321 | 0 | 507 |
 | Clear on any permission change | 3.531 | 0 | 507 |
-| **DeltaQuery** | 3.156 | 0 | 507 |
+| **DejaRAG** | 3.156 | 0 | 507 |
 | Provenance rule | 3.156 | 0 | 507 |
 | Filter out revoked passages | 2.821 | 0 | 406 |
 | Exact cache with versions, no permissions | 2.821 | 23% | 390 |
@@ -43,7 +43,7 @@ So the honest comparison is: same cost here, and ours is guaranteed exact while 
 
 ## The shared-cache number
 
-With one cache for all sequences: DeltaQuery 1.191, provenance 1.886. It looks like a 37% win, but
+With one cache for all sequences: DejaRAG 1.191, provenance 1.886. It looks like a 37% win, but
 our provenance baseline is basic: it keeps one entry per key and rejects it when any previously
 hidden document becomes readable. A better version should match or beat ours. Permissions also
 reset between sequences, which real users' don't. **Don't quote it as a win.**
@@ -67,7 +67,7 @@ documents restricted).
 hidden documents were removed, so the step had to search again. Making the list longer was not
 tried: picking its length after seeing results would be tuning on the test.
 
-A side observation, not planned in advance: DeltaQuery's per-step keys let users with different
+A side observation, not planned in advance: DejaRAG's per-step keys let users with different
 permissions share work exactly, with 29 to 44% fewer searches than one cache per user. We did not
 compare against a cache shared by users with identical access, so it is not a claim.
 

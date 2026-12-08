@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from deltaquery.compiler.compiler import IntentCompiler
-from deltaquery.compiler.intent import Intent
-from deltaquery.llm.ollama import OllamaLLM
+from dejarag.compiler.compiler import IntentCompiler
+from dejarag.compiler.intent import Intent
+from dejarag.llm.ollama import OllamaLLM
 
 pytestmark = pytest.mark.live
 MODELS = os.environ.get("DQ_LIVE_MODELS", "qwen3.5:4b").split(",")
@@ -45,9 +45,9 @@ def test_live_compiler_follows_worked_example(model: str) -> None:
 
 @pytest.mark.parametrize("model", MODELS)
 def test_live_sdk_answers_with_valid_citations(model: str) -> None:
-    from deltaquery.evidence.access import AccessPolicy
-    from deltaquery.evidence.corpus import Corpus
-    from deltaquery.sdk import Runtime
+    from dejarag.evidence.access import AccessPolicy
+    from dejarag.evidence.corpus import Corpus
+    from dejarag.sdk import Runtime
 
     corpus = Corpus.from_json(Path(__file__).parent / "fixtures" / "corpus.json")
     policy = AccessPolicy()
