@@ -4,6 +4,10 @@ Content tables (evidence, artifacts, artifact_evidence, artifact_inputs) are ins
 is blocked by triggers. Re-storing an artifact under an existing signature is allowed only if its
 content hash is identical; anything else is a determinism violation and raises.
 
+`passage_text` maps a content hash to the passage text it hashes (checked on insert), so results
+reused after a restart still have their text. The store file therefore holds document text:
+protect it like the index it caches.
+
 `artifact_usage` is the one mutable table. It holds bookkeeping only (last use, last
 re-verification, hit count) for freshness and eviction, never content.
 
@@ -21,12 +25,13 @@ import json
 import sqlite3
 import threading
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self, TypeVar
 
+from dejarag.canonical import sha256_hex
 from dejarag.evidence.models import Artifact, CoverageType, Evidence, Span
 
 T = TypeVar("T")
@@ -78,6 +83,12 @@ CREATE TABLE IF NOT EXISTS artifact_usage (
     last_verified_at TEXT NOT NULL,
     hits             INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS passage_text (
+    content_hash TEXT PRIMARY KEY,
+    text         TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS passage_text_immutable BEFORE UPDATE ON passage_text
+BEGIN SELECT RAISE(ABORT, 'passage text rows are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS evidence_immutable BEFORE UPDATE ON evidence
 BEGIN SELECT RAISE(ABORT, 'evidence rows are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS artifacts_immutable BEFORE UPDATE ON artifacts
@@ -379,6 +390,40 @@ class EvidenceStore:
 
         return await self._run(fn)
 
+    async def put_texts(self, texts: dict[str, str]) -> None:
+        """Store passage texts keyed by their content hash. Raises ValueError if a text does
+        not hash to its key."""
+        bad = [h for h, t in texts.items() if sha256_hex(t) != h]
+        if bad:
+            raise ValueError(f"text does not match its content hash: {bad[:3]}")
+        if not texts:
+            return
+
+        def fn(c: sqlite3.Connection) -> None:
+            c.executemany(
+                "INSERT OR IGNORE INTO passage_text (content_hash, text) VALUES (?, ?)",
+                list(texts.items()),
+            )
+
+        await self._run(fn)
+
+    async def get_texts(self, hashes: Iterable[str]) -> dict[str, str]:
+        wanted = sorted(set(hashes))
+
+        def fn(c: sqlite3.Connection) -> dict[str, str]:
+            out: dict[str, str] = {}
+            for i in range(0, len(wanted), 500):
+                chunk = wanted[i : i + 500]
+                marks = ",".join("?" * len(chunk))
+                rows = c.execute(
+                    f"SELECT content_hash, text FROM passage_text WHERE content_hash IN ({marks})",
+                    chunk,
+                ).fetchall()
+                out.update({r[0]: r[1] for r in rows})
+            return out
+
+        return await self._run(fn) if wanted else {}
+
     async def count_evidence(self) -> int:
         return await self._run(
             lambda c: int(c.execute("SELECT COUNT(*) FROM evidence").fetchone()[0])
@@ -421,6 +466,10 @@ class EvidenceStore:
                 cur.execute(
                     "DELETE FROM evidence WHERE evidence_id NOT IN"
                     " (SELECT evidence_id FROM artifact_evidence)"
+                )
+                cur.execute(
+                    "DELETE FROM passage_text WHERE content_hash NOT IN"
+                    " (SELECT content_hash FROM evidence)"
                 )
                 cur.execute("COMMIT")
             except BaseException:

@@ -16,6 +16,9 @@ there are several), and the steps' results are merged in query order. Reuse, acc
 revocation handling are the runtime's: a step is reused only if its signature (query, data
 version, scope, relevant revocations) matches and the validator agrees.
 
+Persistence: pass `store="cache.sqlite3"` to keep reusable results (and their passage text)
+across restarts. Sync code can call `search_sync`; search functions may be sync or async.
+
 Dependencies come from the list you pass, never from model text (project rule 4). If your
 queries come from an LLM, the reuse is still exact for those queries; whether they were the
 right queries is outside what this layer can check.
@@ -23,11 +26,14 @@ right queries is outside what this layer can check.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from pathlib import Path
+from types import TracebackType
+from typing import Any, Self
 
-from dejarag.evidence.access import AccessPolicy
+from dejarag.evidence.access import AccessControl
 from dejarag.evidence.models import Evidence
 from dejarag.evidence.store import EvidenceStore
 from dejarag.operators.base import RANKED_PASSAGES, Operator
@@ -54,11 +60,16 @@ class IncrementalSearch:
     def __init__(
         self,
         retrievers: Sequence[ExternalRetriever],
-        policy: AccessPolicy,
+        policy: AccessControl,
         *,
-        store: EvidenceStore | None = None,
+        store: EvidenceStore | str | Path | None = None,
         rrf_k: int = 60,
+        max_cached_per_scope: int | None = None,
     ) -> None:
+        """`store`: an EvidenceStore, a SQLite file path (persists across restarts), or None
+        (in memory). `max_cached_per_scope`: if set, keep at most this many cached steps per
+        scope, least recently used evicted first. Eviction is always safe: an evicted step is
+        simply searched again."""
         if not retrievers:
             raise ValueError("at least one retriever")
         ids = [r.retriever_id for r in retrievers]
@@ -66,8 +77,15 @@ class IncrementalSearch:
             raise ValueError("retriever ids must be unique")
         self.retrievers = tuple(retrievers)
         self.policy = policy
-        self.store = store or EvidenceStore(":memory:")
+        if max_cached_per_scope is not None and max_cached_per_scope < 0:
+            raise ValueError("max_cached_per_scope must be >= 0")
+        if store is None:
+            store = EvidenceStore(":memory:")
+        elif isinstance(store, (str, Path)):
+            store = EvidenceStore(store)
+        self.store = store
         self.rrf_k = rrf_k
+        self.max_cached_per_scope = max_cached_per_scope
 
     def plan(self, queries: Sequence[str], *, scope: str, top_k: int) -> Plan:
         nodes: list[Node] = []
@@ -130,7 +148,8 @@ class IncrementalSearch:
     async def search(
         self, queries: Sequence[str], *, principal: str, scope: str, top_k: int = 5
     ) -> SearchResult:
-        """Raises AccessDenied (before any search) if `principal` may not read `scope`."""
+        """Raises AccessDenied (before any search or reuse) if `principal` may not read `scope`,
+        or PolicyUnavailable if the authorization backend fails."""
         plan = self.plan(queries, scope=scope, top_k=top_k)
         # A fresh executor per call reads each retriever's current data_version.
         ops: list[Operator[Any]] = [*self.retrievers, RRFOperator(), MergeOperator()]
@@ -144,13 +163,25 @@ class IncrementalSearch:
             per_query[q] = result.artifacts[nid].evidence
         # Fusion and merge keep each passage's content hash, so texts are found by hash.
         texts: dict[str, str] = {}
+        by_hash: dict[str, str] = {}
+        missing: set[str] = set()
         for art in result.artifacts.values():
             for e in art.evidence:
                 for r in self.retrievers:
                     t = r.text_for(e)
                     if t is not None:
-                        texts[e.evidence_id] = t
+                        by_hash[e.content_hash] = t
                         break
+                else:
+                    missing.add(e.content_hash)
+        await self.store.put_texts(by_hash)
+        by_hash.update(await self.store.get_texts(missing - by_hash.keys()))
+        for art in result.artifacts.values():
+            for e in art.evidence:
+                if e.content_hash in by_hash:
+                    texts[e.evidence_id] = by_hash[e.content_hash]
+        if self.max_cached_per_scope is not None:
+            await self.store.evict(scope=scope, max_artifacts=self.max_cached_per_scope)
         return SearchResult(
             evidence=result.output.evidence,
             per_query=per_query,
@@ -159,5 +190,46 @@ class IncrementalSearch:
             texts=texts,
         )
 
+    def search_sync(
+        self, queries: Sequence[str], *, principal: str, scope: str, top_k: int = 5
+    ) -> SearchResult:
+        """Blocking version of `search` for code without an event loop."""
+        _no_running_loop("search_sync")
+        return asyncio.run(self.search(queries, principal=principal, scope=scope, top_k=top_k))
+
     async def close(self) -> None:
         await self.store.close()
+
+    def close_sync(self) -> None:
+        _no_running_loop("close_sync")
+        asyncio.run(self.close())
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        await self.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close_sync()
+
+
+def _no_running_loop(name: str) -> None:
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    raise RuntimeError(f"{name} called inside a running event loop; use the async method")

@@ -22,7 +22,7 @@ from enum import StrEnum
 from typing import Any
 
 from dejarag.canonical import hash_canonical
-from dejarag.evidence.access import AccessDenied, AccessPolicy
+from dejarag.evidence.access import AccessControl, AccessDenied, check_access
 from dejarag.evidence.models import Artifact, Evidence, compute_artifact_hash
 from dejarag.evidence.store import EvidenceStore
 from dejarag.operators.base import BoundVersions, ExecutionContext, Operator
@@ -95,7 +95,7 @@ class Executor:
         self,
         store: EvidenceStore,
         operators: Iterable[Operator[Any]],
-        policy: AccessPolicy,
+        policy: AccessControl,
         *,
         node_timeout_s: float = 30.0,
         clock: Callable[[], datetime] = _utcnow,
@@ -152,11 +152,13 @@ class Executor:
         self.check_plan(plan)
         scopes = {n.access_scope for n in plan.nodes}
         for scope in sorted(scopes):
-            self.policy.check(principal, scope)
-        # One consistent view of the policy for the whole plan.
-        views = {
-            s: _ScopeView(self.policy.version(s), self.policy.revoked_sources(s)) for s in scopes
-        }
+            check_access(self.policy, principal, scope)
+        # One consistent view of the policy for the whole plan: revoked sources are read once
+        # per scope and the fingerprint is derived from that same set.
+        views = {}
+        for s in scopes:
+            revoked = frozenset(self.policy.revoked_sources(s))
+            views[s] = _ScopeView(access_fingerprint(s, revoked), revoked)
         artifacts: dict[str, Artifact] = {}
         traces: list[NodeTrace] = []
         for layer in plan.layers():
