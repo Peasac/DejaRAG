@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import subprocess
 import sys
+import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -261,8 +262,10 @@ def test_async_and_sync_functions_give_identical_evidence() -> None:
 def test_core_import_does_not_need_the_server_extra() -> None:
     code = (
         "import sys, dejarag; "
-        "print(any(m.split('.')[0] in ('fastapi', 'uvicorn') for m in sys.modules))"
+        "heavy = ('fastapi', 'uvicorn', 'langchain_core', 'llama_index'); "
+        "print(any(m.split('.')[0] in heavy for m in sys.modules))"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "False"
-    assert dejarag.__version__ == "0.1.0"
+    with open(Path(__file__).parents[1] / "pyproject.toml", "rb") as f:
+        assert dejarag.__version__ == tomllib.load(f)["project"]["version"]
