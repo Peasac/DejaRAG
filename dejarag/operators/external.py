@@ -12,6 +12,9 @@ Elasticsearch, a hosted search API. What DejaRAG needs from it, and cannot check
    must filter them *before* ranking (filtering after would leave fewer than top_k results
    and differ from a fresh search). Returning one is an error, never silently dropped.
 
+With `scores_independent=True` (exact similarity search only), a revocation reruns only the
+steps whose cached result contained a revoked source; see the constructor.
+
 Revocations: by default any revocation in the scope reruns every external search step,
 because we cannot know which documents a black-box search could have returned. That is
 coarse but safe. Pass `domain` (query -> the sources it could ever return) to rerun only the
@@ -96,15 +99,25 @@ class ExternalRetriever(Operator[ExternalParams]):
         data_version: str,
         model_version: str | None = None,
         domain: DomainFn | None = None,
+        scores_independent: bool = False,
         timeout_s: float = 30.0,
     ) -> None:
+        """`scores_independent=True` declares that each document's score depends only on the
+        query and that document, and that the function returns the exact top-k of the visible
+        documents (no approximate index). Then a revocation reruns only searches whose cached
+        result contained a revoked document; restoring a document still reruns them. True for
+        exact (brute-force) vector similarity; false for BM25 (collection statistics) and for
+        approximate nearest-neighbour indexes such as HNSW. If unsure, leave it False."""
         if not retriever_id or not data_version:
             raise ValueError("retriever_id and data_version are required")
+        if scores_independent and domain is not None:
+            raise ValueError("pass either domain or scores_independent, not both")
         self.retriever_id = retriever_id
         self.search = search
         self.data_version = data_version
         self.model_version = model_version
         self.domain = domain
+        self.revocation_reuse = scores_independent
         self.timeout_s = timeout_s
         self._texts: dict[str, str] = {}  # content hash -> text, for display
         self._is_async = inspect.iscoroutinefunction(search) or inspect.iscoroutinefunction(

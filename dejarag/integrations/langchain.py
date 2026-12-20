@@ -82,6 +82,7 @@ def from_langchain_vectorstore(
     version_key: str | None = None,
     start_key: str = "start_index",
     model_version: str | None = None,
+    scores_independent: bool = False,
     timeout_s: float = 30.0,
 ) -> ExternalRetriever:
     """Wrap a LangChain vector store as a DejaRAG search step.
@@ -98,6 +99,8 @@ def from_langchain_vectorstore(
         - "similarity": it returns higher-is-better values (e.g. InMemoryVectorStore).
         - "relevance": use `similarity_search_with_relevance_scores` (0..1, higher is
           better), for stores that implement it.
+    - `scores_independent`: see `ExternalRetriever`. Only for exact search (e.g.
+      InMemoryVectorStore, FAISS with a flat index); not for HNSW-based stores such as Chroma.
     """
     if score not in ("relevance", "similarity", "distance"):
         raise ValueError("score must be 'relevance', 'similarity' or 'distance'")
@@ -146,6 +149,7 @@ def from_langchain_vectorstore(
         search,
         data_version=data_version,
         model_version=model_version,
+        scores_independent=scores_independent,
         timeout_s=timeout_s,
     )
 

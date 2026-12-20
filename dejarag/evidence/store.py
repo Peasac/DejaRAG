@@ -4,6 +4,10 @@ Content tables (evidence, artifacts, artifact_evidence, artifact_inputs) are ins
 is blocked by triggers. Re-storing an artifact under an existing signature is allowed only if its
 content hash is identical; anything else is a determinism violation and raises.
 
+`revocation_basis` records, for artifacts of operators with `revocation_reuse`, the revoked set
+they were computed under and their family (the signature with no revocations), so a later
+request can find results that are still exact under a superset of those revocations.
+
 `passage_text` maps a content hash to the passage text it hashes (checked on insert), so results
 reused after a restart still have their text. The store file therefore holds document text:
 protect it like the index it caches.
@@ -83,6 +87,14 @@ CREATE TABLE IF NOT EXISTS artifact_usage (
     last_verified_at TEXT NOT NULL,
     hits             INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS revocation_basis (
+    signature TEXT PRIMARY KEY REFERENCES artifacts(signature),
+    family    TEXT NOT NULL,
+    revoked   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS revocation_basis_family ON revocation_basis(family);
+CREATE TRIGGER IF NOT EXISTS revocation_basis_immutable BEFORE UPDATE ON revocation_basis
+BEGIN SELECT RAISE(ABORT, 'revocation basis rows are immutable'); END;
 CREATE TABLE IF NOT EXISTS passage_text (
     content_hash TEXT PRIMARY KEY,
     text         TEXT NOT NULL
@@ -390,6 +402,43 @@ class EvidenceStore:
 
         return await self._run(fn)
 
+    async def put_revocation_basis(
+        self, signature: str, family: str, revoked: frozenset[str]
+    ) -> None:
+        """Record the revoked set an artifact was computed under. The artifact must exist."""
+        payload = json.dumps(sorted(revoked))
+
+        def fn(c: sqlite3.Connection) -> None:
+            row = c.execute(
+                "SELECT family, revoked FROM revocation_basis WHERE signature = ?", (signature,)
+            ).fetchone()
+            if row is not None:
+                if (row[0], row[1]) != (family, payload):
+                    raise DeterminismViolation(
+                        f"signature {signature[:12]} already has a different revocation basis"
+                    )
+                return
+            c.execute(
+                "INSERT INTO revocation_basis (signature, family, revoked) VALUES (?, ?, ?)",
+                (signature, family, payload),
+            )
+
+        await self._run(fn)
+
+    async def revocation_candidates(self, family: str) -> list[tuple[str, frozenset[str]]]:
+        """(signature, revoked set it was computed under) for every stored artifact of a
+        family, ordered by signature."""
+
+        def fn(c: sqlite3.Connection) -> list[tuple[str, frozenset[str]]]:
+            rows = c.execute(
+                "SELECT signature, revoked FROM revocation_basis WHERE family = ?"
+                " ORDER BY signature",
+                (family,),
+            ).fetchall()
+            return [(r[0], frozenset(json.loads(r[1]))) for r in rows]
+
+        return await self._run(fn)
+
     async def put_texts(self, texts: dict[str, str]) -> None:
         """Store passage texts keyed by their content hash. Raises ValueError if a text does
         not hash to its key."""
@@ -455,6 +504,7 @@ class EvidenceStore:
                     ).fetchall()
                 ]
                 for table in (
+                    "revocation_basis",
                     "artifact_evidence",
                     "artifact_inputs",
                     "artifact_usage",

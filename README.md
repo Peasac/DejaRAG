@@ -80,6 +80,11 @@ retriever = DejaRAGRetriever(search=inc, principal=user, scope=team)  # use it i
 - Chroma without a framework: `python examples/chroma_example.py`.
 - **Revocations are coarse for black-box search:** withdrawing one document reruns every search
   in its scope, including ones that never returned it. Correct, but costs extra searches.
+- **Exact vector search can do better:** pass `scores_independent=True` if each document's
+  score depends only on the query and that document, and the search is exact (brute force, a
+  flat index, InMemoryVectorStore). Then withdrawing a document reruns only the searches whose
+  results contained it. **Not** for BM25 or approximate indexes such as HNSW (Chroma's default):
+  there it can return results that differ from a fresh search. If unsure, leave it off.
 
 ## See it
 
@@ -228,7 +233,7 @@ Saturated (recall 1.000), so it cannot tell retrieval quality apart.
 - **Epochs**: a superseded request can never commit.
 
 Python 3.11+, asyncio, Pydantic v2, SQLite, BM25 + dense retrieval, FastAPI, Next.js trace UI,
-local models via Ollama. 223 offline tests.
+local models via Ollama. 244 offline tests.
 
 ## Commands
 
