@@ -522,3 +522,11 @@ Proceed to a paper **only if** the engine beats exact operator caching on meanin
 
 **Phase 29: repository cleanup (2026-12-21)**
 - Removed from the repository: the Next.js trace UI (`web/`), the SEC demo backend (`dejarag/demo`, `tests/test_demo.py`) and the study notes (`notes/`). The library, adapters, HTTP API, benchmark harness, benchmark data, results, technical report and this log stay. A full copy of the earlier tree is kept offline.
+
+**Phase 30 pre-registration: revocation-basis reuse for dense steps on DeltaBench-EDGAR (2026-12-21, before any run)**
+- Change under test: `DenseOperator(revocation_reuse=True)`. A dense step's result is reused across revocations of sources it does not contain, with revoked sets restricted to the step's entity domain (so it reuses at least whenever the domain rule does). BM25 steps are unchanged (collection statistics make the claim false for them).
+- Systems: `dq_dense_basis` (the change), `full_dense_basis` (same operators, no reuse), plus `dejarag`, `full`, `exact_provenance`, `exact_versioned` for reference. Setting identical to the Phase 23 EDGAR cold run: test split (100 sequences, 507 turns), planner R3, bge-m3, no-prefix world, empty cache per sequence, 1 trial (counts are deterministic).
+- Hard requirements: `dq_dense_basis` has 0 stale turns and an `output_key` equal to `full` on 507/507 turns. Any failure is a bug, reported as such.
+- Primary metric: retrieval ops per turn, ratio `dq_dense_basis` / `dejarag` with the bootstrap 95% interval over sequences.
+- Prediction: a small saving at most. Each sequence has at most one revocation, and it targets a section that holds gold for a company in the question, so the dense step for that company usually contains the revoked section and reruns anyway. Savings can come only from dense steps whose top-k misses the revoked section (other metrics of the same company).
+- Pass rule: claim a saving only if the interval's upper bound is below 1.0. Otherwise report "no measurable saving on this benchmark". Nothing is tuned after the run.

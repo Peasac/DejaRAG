@@ -117,12 +117,12 @@ class Env:
             snaps[k] = Snapshot(corpus, ps, bm25, dense, planner, always)
         return cls(snaps, scope, embedder, domain)
 
-    def operators(self) -> list[Operator[Any]]:
+    def operators(self, *, dense_basis: bool = False) -> list[Operator[Any]]:
         ops: list[Operator[Any]] = [RRFOperator(), MergeOperator()]
         for s in self.snapshots.values():
             ops += [
                 BM25Operator(s.bm25),
-                DenseOperator(s.dense),
+                DenseOperator(s.dense, revocation_reuse=dense_basis),
                 ClaimCheckOperator(s.passages, self.domain),
                 LabelRerankOperator(s.passages, self.domain),
             ]
@@ -171,8 +171,10 @@ class DejaRAGSystem:
         precise_access: bool = True,
         cache_size: int = 4096,
         sufficiency: bool = True,
+        dense_basis: bool = False,
     ) -> None:
         self.env = env
+        self.dense_basis = dense_basis
         self.reuse = reuse
         self.name = name
         self.precise_access = precise_access
@@ -190,7 +192,10 @@ class DejaRAGSystem:
         snap = self.env.snapshots[state.snapshot]
         plan = (snap.planner if self.sufficiency else snap.planner_always).build(intent)
         ex = Executor(
-            self._store, self.env.operators(), state.policy, precise_access=self.precise_access
+            self._store,
+            self.env.operators(dense_basis=self.dense_basis),
+            state.policy,
+            precise_access=self.precise_access,
         )
         t0 = time.perf_counter()
         r = await ex.execute(plan, principal=PRINCIPAL, reuse=self.reuse)
@@ -469,6 +474,8 @@ def all_systems(env: Env) -> list[System]:
         DejaRAGSystem(env, name="dq_coarse_policy", precise_access=False),
         DejaRAGSystem(env, name="dq_no_memcache", cache_size=0),
         DejaRAGSystem(env, name="dq_no_sufficiency", sufficiency=False),
+        DejaRAGSystem(env, name="dq_dense_basis", dense_basis=True),
+        DejaRAGSystem(env, reuse=False, name="full_dense_basis", dense_basis=True),
         CacheSystem(env, "exact_naive", CacheKeyConfig(inputs=True, versions=False)),
         CacheSystem(env, "exact_versioned", CacheKeyConfig(inputs=True, versions=True)),
         CacheSystem(env, "exact_scope", CacheKeyConfig(policy="scope")),

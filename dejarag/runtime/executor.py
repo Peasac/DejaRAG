@@ -218,8 +218,10 @@ class Executor:
         with A <= B and no source of R in B, then R is the top-k of the sources visible now.
         (Every source visible now was visible then and ranked below R's members, or R had fewer
         than k members and no other source qualified.) Restorations (A not <= B) recompute.
+        A and B are restricted to the operator's access_dependencies (e.g. its entity domain),
+        since sources outside it are never candidates.
 
-        Each executed result is stored under its exact signature (with the full revoked set B)
+        Each executed result is stored under its exact signature (with the revoked set B)
         plus a basis row (family, B). Evidence provenance uses the family signature, so a reused
         result is identical to a fresh one, field for field.
         """
@@ -227,15 +229,19 @@ class Executor:
         family = node_signature(
             node, op.version, hashes, access_fingerprint(node.access_scope, frozenset())
         )
-        access_fp = access_fingerprint(node.access_scope, view.revoked)
+        # Only revocations the result can depend on (e.g. inside the step's entity domain);
+        # sources outside the domain are never candidates, so they cannot change the top-k.
+        # This makes the rule at least as permissive as the domain rule alone.
+        relevant = frozenset(op.access_dependencies(params, node.access_scope, view.revoked))
+        access_fp = access_fingerprint(node.access_scope, relevant)
         sig = node_signature(node, op.version, hashes, access_fp)
         rejected: str | None = None
         if reuse:
             may_read = self.policy.can_read(principal, node.access_scope)
             candidates = await self.store.revocation_candidates(family)
-            candidates.sort(key=lambda c: (c[1] != view.revoked, c[0]))  # exact match first
+            candidates.sort(key=lambda c: (c[1] != relevant, c[0]))  # exact match first
             for cand_sig, basis in candidates:
-                if not revocation_basis_ok(basis, view.revoked):
+                if not revocation_basis_ok(basis, relevant):
                     rejected = rejected or "restored_source"
                     continue
                 try:
@@ -285,7 +291,7 @@ class Executor:
             raise AccessDenied(f"node {node.id!r} returned revoked sources {sorted(leaked)}")
         artifact = self._artifact(node, op, sig, access_fp, inputs, evidence, now)
         await self.store.put_artifact(artifact)
-        await self.store.put_revocation_basis(sig, family, view.revoked)
+        await self.store.put_revocation_basis(sig, family, relevant)
         return artifact, NodeTrace(node.id, node.operator, sig, NodeStatus.EXECUTED, rejected)
 
     async def _resolve(

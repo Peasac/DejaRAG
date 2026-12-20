@@ -148,8 +148,13 @@ class DenseOperator(Operator[DenseParams]):
     min_inputs = 0
     max_inputs = 0
 
-    def __init__(self, index: DenseIndex) -> None:
+    def __init__(self, index: DenseIndex, *, revocation_reuse: bool = False) -> None:
+        """`revocation_reuse=True` lets a result be reused across revocations of sources it
+        does not contain (Operator.revocation_reuse). Valid here: search is exact cosine over
+        the visible candidates, each score depends only on query and passage, and ties are
+        broken deterministically. Off by default."""
         self.index = index
+        self.revocation_reuse = revocation_reuse
 
     @property
     def bound_versions(self) -> BoundVersions:
