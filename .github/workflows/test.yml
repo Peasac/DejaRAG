@@ -1,4 +1,5 @@
-# Run lint, type checks and the offline test suite on every push to main and every pull request.
+# Checks on every push to main and every pull request. The two `test` jobs and `package` are
+# required to pass before merging into main (repository ruleset).
 name: Tests
 
 on:
@@ -9,18 +10,53 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
       - run: uv sync --locked
-      - run: uv run ruff check dejarag tests examples
-      - run: uv run mypy --strict dejarag/runtime dejarag/evidence dejarag/compiler dejarag/incremental.py dejarag/integrations
-      - run: uv run pytest
+      - name: Lint
+        run: uv run ruff check dejarag tests examples
+      - name: Format
+        run: uv run ruff format --check dejarag tests examples
+      - name: Type check
+        run: uv run mypy --strict dejarag/runtime dejarag/evidence dejarag/compiler dejarag/incremental.py dejarag/integrations
+      - name: Tests
+        run: uv run pytest
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.11"
+      - run: uv build
+      - name: Source archive holds only allowed files
+        run: |
+          unexpected=$(tar -tzf dist/*.tar.gz | cut -d/ -f2 | sort -u \
+            | grep -vxE '|\.gitignore|LICENSE|PKG-INFO|README\.md|pyproject\.toml|dejarag|examples|tests' || true)
+          if [ -n "$unexpected" ]; then echo "unexpected in sdist: $unexpected"; exit 1; fi
+      - name: Wheel installs and imports without optional extras
+        run: |
+          uv venv /tmp/clean
+          uv pip install --python /tmp/clean dist/*.whl
+          /tmp/clean/bin/python -I -c "
+          import sys, dejarag
+          heavy = ('fastapi', 'uvicorn', 'langchain_core', 'llama_index')
+          loaded = [m for m in sys.modules if m.split('.')[0] in heavy]
+          assert not loaded, loaded
+          print('dejarag', dejarag.__version__, 'imports cleanly')
+          "
