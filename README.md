@@ -2,17 +2,17 @@
 
 **Déjà vu for retrieval: search once, reuse what's still true.**
 
-Incremental retrieval for follow-up questions, like a build system (Bazel) but for RAG. (Formerly
-DeltaQuery.)
+Incremental retrieval for follow-up questions, like a build system (Bazel) but for RAG.
 
 A question is compiled into a graph of search steps. When the user revises it ("replace Azure
 with GCP"), the documents change, or access is revoked, only the steps whose inputs, document
-versions or permissions changed are run again.
+versions or permissions changed are run again. A reused result is always identical to a fresh
+search, and is checked against the user's current permissions first.
 
-Research prototype; nothing here claims novelty. New to the topic? Start with
-[`notes/`](https://github.com/Peasac/DejaRAG/blob/main/notes/README.md). Design and full decision log, including mistakes: [`project.md`](https://github.com/Peasac/DejaRAG/blob/main/project.md).
-Write-up with all results, including the negative ones:
+Status: alpha. Technical report with all results, including the negative ones:
 [`report/dejarag-report.md`](https://github.com/Peasac/DejaRAG/blob/main/report/dejarag-report.md).
+Design decisions and pre-registered experiments:
+[`project.md`](https://github.com/Peasac/DejaRAG/blob/main/project.md).
 
 ## Use it in your app
 
@@ -101,41 +101,6 @@ uv run python examples/demo.py      # no network, no LLM
 5. Someone without access asks the same question         -> refused
 ```
 (shortened; the script prints every step)
-
-## Live demo on SEC filings
-
-```
-uv run python -m dejarag.demo           # API on :8000 (needs the EDGAR build + Ollama)
-cd web && npm install && npm run dev       # http://localhost:3000
-```
-
-Six companies, both yearly 10-Ks, a local model. Ask a question, revise it, then use the admin
-actions: revoke a 10-K section or switch to the newer filing. Each turn shows the step graph
-(reused vs run), the cited figures, and how many searches three approaches would have run:
-searching everything, an exact cache that ignores permissions (and whether it would have cited
-revoked text), and DejaRAG. The cache comparison is computed for display only.
-
-Switch the user to `intern` to see a refusal. Local use only: authentication is a placeholder.
-
-## Use it on top of your own search
-
-`IncrementalSearch` wraps any async search function (vector database, Elasticsearch, a hosted
-API) and sends only the queries whose results can't be reused:
-
-```python
-search = ExternalRetriever("my-index", my_search, data_version="index-2026-12-01")
-inc = IncrementalSearch([search], policy)
-r = await inc.search(
-    ["aws disaster recovery", "gcp disaster recovery"], principal="alice", scope="docs"
-)
-r.searches_run, r.searches_reused, r.evidence
-```
-
-Your function must be deterministic for a given `data_version`, bump that version whenever the
-index changes, and filter revoked sources before ranking. Violations fail loudly rather than
-serving stale results. By default any revocation reruns every step; pass `domain` to rerun only
-the affected ones. Example: `uv run python examples/byo_retriever.py`. Contract details are in
-[`dejarag/operators/external.py`](https://github.com/Peasac/DejaRAG/blob/main/dejarag/operators/external.py).
 
 ## Results on real SEC filings
 
@@ -232,8 +197,8 @@ Saturated (recall 1.000), so it cannot tell retrieval quality apart.
   never come from model output.
 - **Epochs**: a superseded request can never commit.
 
-Python 3.11+, asyncio, Pydantic v2, SQLite, BM25 + dense retrieval, FastAPI, Next.js trace UI,
-local models via Ollama. 244 offline tests.
+Python 3.11+, asyncio, Pydantic v2, SQLite, BM25 + dense retrieval, FastAPI,
+local models via Ollama. 241 offline tests.
 
 ## Commands
 
@@ -243,11 +208,11 @@ uv run python -m dejarag.eval oracle --planner C    # synthetic benchmark
 uv run python -m dejarag.eval e2e --n 10            # end to end (local LLM)
 ```
 
-Trace UI (local only; the X-Principal header is placeholder authentication):
+HTTP API (`pip install "dejarag[server]"`; local only, the X-Principal header is placeholder
+authentication):
 
 ```
 uv run python -m dejarag.api --corpus tests/fixtures/corpus.json --grant alice:demo --entities aws,azure,gcp
-cd web && npm install && npm run dev     # http://localhost:3000
 ```
 
 ## Limitations
@@ -258,4 +223,5 @@ cd web && npm install && npm run dev     # http://localhost:3000
   with both document and permission changes, after a first-pass search only.
 - Sharing ranked results across users with different permissions (Phase 24 in `project.md`) was
   exact but saved only 14-15% over the best exact baseline, short of the 25% set in advance.
-- Placeholder authentication; per-process cache; one new document reruns all searches.
+- The HTTP API's authentication is a placeholder; one new document reruns every search in its
+  snapshot.

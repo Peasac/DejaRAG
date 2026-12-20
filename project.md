@@ -519,3 +519,6 @@ Proceed to a paper **only if** the engine beats exact operator caching on meanin
 - Tests: `tests/test_revocation_reuse.py` (20, including 12 randomized 25-step sequences checked against fresh searches every step), plus one LangChain test. 244 offline tests.
 - Synthetic measurement (scratch script, not a benchmark; 200 random 16-d vectors, 8 queries, 4 per turn, 30 turns, 20 seeds, random documents revoked, 10% restore chance): searches flagged vs coarse 0.199 (top-5, revocations on 30% of turns), 0.139 (top-5, 70%), 0.292 (top-20, 30%), 0.257 (top-20, 70%); 0 mismatches against fresh searches over 2,400 checked turns per setting. Random revocations mostly miss every result, so this overstates savings where revocations target relevant documents (as in DeltaBench-EDGAR). Not a claim until measured on a real benchmark.
 - Known cost: the candidate list per family grows with each distinct revoked set that forced a run; lookups scan it. Eviction removes basis rows with their artifacts.
+
+**Phase 29: repository cleanup (2026-12-21)**
+- Removed from the repository: the Next.js trace UI (`web/`), the SEC demo backend (`dejarag/demo`, `tests/test_demo.py`) and the study notes (`notes/`). The library, adapters, HTTP API, benchmark harness, benchmark data, results, technical report and this log stay. A full copy of the earlier tree is kept offline.
