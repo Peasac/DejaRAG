@@ -10,9 +10,9 @@ with GCP"), the documents change, or access is revoked, only the steps whose inp
 versions or permissions changed are run again.
 
 Research prototype; nothing here claims novelty. New to the topic? Start with
-[`notes/`](notes/README.md). Design and full decision log, including mistakes: [`project.md`](project.md).
+[`notes/`](https://github.com/Peasac/DejaRAG/blob/main/notes/README.md). Design and full decision log, including mistakes: [`project.md`](https://github.com/Peasac/DejaRAG/blob/main/project.md).
 Write-up with all results, including the negative ones:
-[`report/dejarag-report.md`](report/dejarag-report.md).
+[`report/dejarag-report.md`](https://github.com/Peasac/DejaRAG/blob/main/report/dejarag-report.md).
 
 ## Use it in your app
 
@@ -46,6 +46,40 @@ with IncrementalSearch([search], policy, store="cache.sqlite3") as inc:
 - **The cache file holds passage text.** Protect it like the index. `max_cached_per_scope=`
   caps its size (evicted results are simply searched again).
 - Async apps use `await inc.search(...)`. Runnable example: `python examples/quickstart.py`.
+
+### LangChain and LlamaIndex
+
+```
+pip install "dejarag[langchain]"     # or "dejarag[llamaindex]"
+```
+
+```python
+from dejarag.integrations.langchain import DejaRAGRetriever, from_langchain_vectorstore, nin_filter
+
+search = from_langchain_vectorstore(
+    vectorstore, "docs", data_version="index-v1",
+    score="distance",                 # required: what your store's scores mean (see below)
+    filter_for=nin_filter("source"),  # how to exclude withdrawn documents inside the store
+)
+inc = IncrementalSearch([search], policy, store="cache.sqlite3")
+retriever = DejaRAGRetriever(search=inc, principal=user, scope=team)  # use it in any chain
+```
+
+- **`score` is required.** DejaRAG orders results by score, so a wrong guess would silently
+  reverse the ranking. `"distance"` (lower is better: Chroma, FAISS, PGVector by default),
+  `"similarity"` (higher is better: InMemoryVectorStore) or `"relevance"`.
+- **Withdrawn documents are excluded inside the store's search.** `nin_filter` builds the
+  Mongo-style filter (Chroma, PGVector, Pinecone); `callable_filter` builds a predicate. If
+  documents are withdrawn and there's no filter, the adapter refuses instead of filtering after
+  ranking.
+- **LlamaIndex:** `from_llamaindex(index, "docs", data_version=..., source_key="source")` uses a
+  standard `MetadataFilters` NIN filter, plus an EQ filter on `scope_key` if one index holds
+  several scopes. `DejaRAGLlamaRetriever(inc, principal=..., scope=...)` goes the other way.
+- **Reuse is per query string.** A chain that sends the whole question as one query only reuses
+  exact repeats; pass `split=` to cache subqueries separately.
+- Chroma without a framework: `python examples/chroma_example.py`.
+- **Revocations are coarse for black-box search:** withdrawing one document reruns every search
+  in its scope, including ones that never returned it. Correct, but costs extra searches.
 
 ## See it
 
@@ -96,7 +130,7 @@ Your function must be deterministic for a given `data_version`, bump that versio
 index changes, and filter revoked sources before ranking. Violations fail loudly rather than
 serving stale results. By default any revocation reruns every step; pass `domain` to rerun only
 the affected ones. Example: `uv run python examples/byo_retriever.py`. Contract details are in
-[`dejarag/operators/external.py`](dejarag/operators/external.py).
+[`dejarag/operators/external.py`](https://github.com/Peasac/DejaRAG/blob/main/dejarag/operators/external.py).
 
 ## Results on real SEC filings
 
@@ -104,7 +138,7 @@ A benchmark built here from public 10-K filings: 33 companies, two yearly report
 one is a real update), split into sections that can be revoked, with correct passages located by
 the filers' own XBRL tags. Test split: 100 revision sequences, 507 turns.
 
-![Searches per turn on SEC filings](results/searches_per_turn.svg)
+![Searches per turn on SEC filings](https://raw.githubusercontent.com/Peasac/DejaRAG/main/results/searches_per_turn.svg)
 
 | System | Searches per turn | Turns citing stale or revoked text | Turns with the same output as a full search |
 |---|---:|---:|---:|
@@ -118,7 +152,7 @@ the filers' own XBRL tags. Test split: 100 revision sequences, 507 turns.
 | Semantic cache (0.95) | 2.998 | 33% | 310 / 507 |
 
 Empty cache per sequence, one trial (counts are deterministic), same retrieval plan for the first
-seven systems ([report](results/deltabench/report-edgar-20261203T192322Z-77e256.md)).
+seven systems ([report](https://github.com/Peasac/DejaRAG/blob/main/results/deltabench/report-edgar-20261203T192322Z-77e256.md)).
 
 **How to read this**
 
@@ -129,12 +163,12 @@ seven systems ([report](results/deltabench/report-edgar-20261203T192322Z-77e256.
 - **A simple rule ties us.** "Rerun a step only if a revoked document is in its cached result" is
   equally cheap here and was output-identical on every turn. It is **not guaranteed** to be: a
   revoked document outside a result can change the ranking of the rest (counterexample in
-  [`tests/test_score_leakage.py`](tests/test_score_leakage.py)). Our revocations always target a
+  [`tests/test_score_leakage.py`](https://github.com/Peasac/DejaRAG/blob/main/tests/test_score_leakage.py)). Our revocations always target a
   section holding the answer, so this benchmark may not expose the difference.
 - With one cache shared across sequences: DejaRAG 1.191, provenance 1.886, cleared 2.118, full
   5.321 searches per turn. Not evidence that DejaRAG beats a well-built provenance cache: ours
   keeps one entry per key, and permissions reset between sequences, which is not how users behave
-  ([report](results/deltabench/report-edgar-20261203T194039Z-10c2b5.md)).
+  ([report](https://github.com/Peasac/DejaRAG/blob/main/results/deltabench/report-edgar-20261203T194039Z-10c2b5.md)).
 - **Searching takes under 0.1 s of a roughly 8-10 s turn** with a local model, so the time saved
   per turn is small in this setup.
 
@@ -163,7 +197,7 @@ BM25 word statistics were computed over **all** documents, so the order of resul
 see depended on words in documents they *could not* (other scopes, or revoked). No hidden text was
 returned, but information leaked. This is a known problem (Buettcher & Clarke, USENIX FAST 2005).
 Statistics now cover only the passages a step may return;
-[`tests/test_score_leakage.py`](tests/test_score_leakage.py) fails on the old code.
+[`tests/test_score_leakage.py`](https://github.com/Peasac/DejaRAG/blob/main/tests/test_score_leakage.py) fails on the old code.
 
 Not addressed: response-timing and cache-hit side channels, and version hashes in traces.
 
@@ -172,7 +206,7 @@ Results dated before 2026-12-04 in `results/` and `project.md` used the old scor
 ## Synthetic benchmark (40 invented providers)
 
 Rerun on the test split after the fix (750 turns,
-[report](results/deltabench/report-20261203T192057Z-43ce56.md)): DejaRAG 0 stale turns, 0.557x
+[report](https://github.com/Peasac/DejaRAG/blob/main/results/deltabench/report-20261203T192057Z-43ce56.md)): DejaRAG 0 stale turns, 0.557x
 the searches of a full re-run, 1.091x a version-aware exact cache, 1.006x the provenance rule.
 Saturated (recall 1.000), so it cannot tell retrieval quality apart.
 
@@ -194,7 +228,7 @@ Saturated (recall 1.000), so it cannot tell retrieval quality apart.
 - **Epochs**: a superseded request can never commit.
 
 Python 3.11+, asyncio, Pydantic v2, SQLite, BM25 + dense retrieval, FastAPI, Next.js trace UI,
-local models via Ollama. 212 offline tests.
+local models via Ollama. 223 offline tests.
 
 ## Commands
 

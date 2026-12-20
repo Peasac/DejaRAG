@@ -1,0 +1,26 @@
+# Run lint, type checks and the offline test suite on every push to main and every pull request.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --locked
+      - run: uv run ruff check dejarag tests examples
+      - run: uv run mypy --strict dejarag/runtime dejarag/evidence dejarag/compiler dejarag/incremental.py dejarag/integrations
+      - run: uv run pytest
