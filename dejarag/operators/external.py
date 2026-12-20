@@ -29,7 +29,7 @@ import asyncio
 import inspect
 import math
 import unicodedata
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -57,6 +57,9 @@ class SearchRequest:
     top_k: int
     access_scope: str
     exclude_sources: frozenset[str]  # revoked: filter before ranking, never return
+    # When set, search only these sources (used to patch a cached result after an update).
+    # Functions that support `apply_update` must honour it; returning anything else is an error.
+    only_sources: frozenset[str] | None = None
 
 
 SearchFn = Callable[[SearchRequest], Awaitable[Sequence[Hit]] | Sequence[Hit]]
@@ -118,6 +121,10 @@ class ExternalRetriever(Operator[ExternalParams]):
         self.model_version = model_version
         self.domain = domain
         self.revocation_reuse = scores_independent
+        # (data_version, sources changed when moving on from it), oldest first.
+        self._history: list[tuple[str, frozenset[str]]] = []
+        self._history_head: str | None = None  # the version apply_update last moved to
+        self.max_history = 32
         self.timeout_s = timeout_s
         self._texts: dict[str, str] = {}  # content hash -> text, for display
         self._is_async = inspect.iscoroutinefunction(search) or inspect.iscoroutinefunction(
@@ -158,6 +165,75 @@ class ExternalRetriever(Operator[ExternalParams]):
             raise RetrieverContractError(f"{self.retriever_id}: results must be Hit objects")
         return out
 
+    def apply_update(self, data_version: str, changed_sources: Iterable[str]) -> None:
+        """Move to a new data version, naming every source added, edited or deleted since the
+        current one. With `scores_independent=True`, cached results that contain none of them
+        are then patched with a search over only the changed sources (`only_sources`) instead
+        of rerun. Naming too few sources allows stale results; when unsure, set
+        `data_version` directly, which reruns everything."""
+        if not data_version or data_version == self.data_version:
+            raise ValueError("apply_update needs a new, non-empty data_version")
+        changed = frozenset(changed_sources)
+        if not all(isinstance(x, str) and x for x in changed):
+            raise ValueError("changed_sources must be non-empty strings")
+        if self._history_head != self.data_version:
+            self._history.clear()  # data_version was set directly: earlier history is unknown
+        self._history.append((self.data_version, changed))
+        del self._history[: -self.max_history]
+        self.data_version = data_version
+        self._history_head = data_version
+
+    def _bound_for(self, data_version: str) -> BoundVersions:
+        return BoundVersions(
+            source_snapshot=hash_canonical(
+                "external-data", {"id": self.retriever_id, "data": data_version}
+            ),
+            index_version=hash_canonical(
+                "external-index", {"id": self.retriever_id, "data": data_version}
+            ),
+            model_version=self.model_version,
+        )
+
+    def update_history(self) -> Sequence[tuple[BoundVersions, frozenset[str]]]:
+        if not self.revocation_reuse or self._history_head != self.data_version:
+            return ()
+        out: list[tuple[BoundVersions, frozenset[str]]] = []
+        since: frozenset[str] = frozenset()
+        for version, changed in reversed(self._history):
+            since = since | changed
+            out.append((self._bound_for(version), since))
+        return out
+
+    async def run_incremental(
+        self,
+        params: ExternalParams,
+        previous: Sequence[Evidence],
+        changed: frozenset[str],
+        ctx: ExecutionContext,
+    ) -> Sequence[Evidence]:
+        delta: list[Evidence] = []
+        if changed - ctx.excluded_sources:
+            req = SearchRequest(
+                params.query,
+                params.top_k,
+                ctx.access_scope,
+                ctx.excluded_sources,
+                only_sources=changed,
+            )
+            hits = await self._checked_hits(req, params.top_k)
+            outside = sorted({h.source_id for h in hits} - changed)
+            if outside:
+                raise RetrieverContractError(
+                    f"{self.retriever_id}: ignored only_sources, returned {outside[:3]}"
+                )
+            delta = self._evidence(hits, ctx)
+        kept = [
+            e.model_copy(update={"retrieval_node_id": ctx.signature, "created_at": ctx.now})
+            for e in previous
+        ]
+        merged = sorted(kept + delta, key=lambda e: (-e.score, e.source_id, e.span.start))
+        return merged[: params.top_k]
+
     def text_for(self, evidence: Evidence) -> str | None:
         """The passage text, if this process saw it (results reused from a persistent store
         after a restart have none)."""
@@ -167,16 +243,22 @@ class ExternalRetriever(Operator[ExternalParams]):
         self, params: ExternalParams, inputs: Sequence[Artifact], ctx: ExecutionContext
     ) -> Sequence[Evidence]:
         req = SearchRequest(params.query, params.top_k, ctx.access_scope, ctx.excluded_sources)
+        return self._evidence(await self._checked_hits(req, params.top_k), ctx)
+
+    async def _checked_hits(self, req: SearchRequest, top_k: int) -> list[Hit]:
         hits = list(await asyncio.wait_for(self._call(req), timeout=self.timeout_s))
-        if len(hits) > params.top_k:
+        if len(hits) > top_k:
             raise RetrieverContractError(f"{self.retriever_id}: more than top_k results")
-        leaked = sorted({h.source_id for h in hits} & ctx.excluded_sources)
+        leaked = sorted({h.source_id for h in hits} & req.exclude_sources)
         if leaked:
             raise RetrieverContractError(f"{self.retriever_id}: returned revoked {leaked}")
         if not all(math.isfinite(h.score) for h in hits):
             raise RetrieverContractError(f"{self.retriever_id}: non-finite score")
         # Deterministic order even if the engine breaks ties arbitrarily.
         hits.sort(key=lambda h: (-h.score, h.source_id, h.start))
+        return hits
+
+    def _evidence(self, hits: Sequence[Hit], ctx: ExecutionContext) -> list[Evidence]:
         out = []
         for h in hits:
             digest = sha256_hex(h.text)

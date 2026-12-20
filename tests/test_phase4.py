@@ -508,7 +508,7 @@ def test_sdk_session_flow() -> None:
 
 def test_nodes_status_enum_is_stable() -> None:
     # The trace format is consumed by the (upcoming) UI; keep the wire values fixed.
-    assert [s.value for s in NodeStatus] == ["executed", "reused", "skipped"]
+    assert [s.value for s in NodeStatus] == ["executed", "reused", "skipped", "patched"]
 
 
 def test_restoring_a_source_recomputes_affected_branch(

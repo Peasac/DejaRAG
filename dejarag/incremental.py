@@ -40,17 +40,25 @@ from dejarag.operators.base import RANKED_PASSAGES, Operator
 from dejarag.operators.external import ExternalParams, ExternalRetriever
 from dejarag.operators.fusion import RRFOperator, RRFParams
 from dejarag.operators.merge import MergeOperator, MergeParams
-from dejarag.runtime.executor import Executor, NodeStatus
+from dejarag.runtime.executor import ExecutionResult, Executor, NodeStatus
 from dejarag.runtime.models import Node, Plan
+
+
+@dataclass(frozen=True)
+class _Executed:
+    execution: ExecutionResult
+    missing_texts: bool
 
 
 @dataclass(frozen=True)
 class SearchResult:
     evidence: tuple[Evidence, ...]  # merged, in query order, duplicates removed
     per_query: dict[str, tuple[Evidence, ...]]
-    searches_run: int  # calls that reached your search engine
+    searches_run: int  # full searches that reached your search engine
     searches_reused: int
     texts: dict[str, str]  # evidence_id -> passage text, where known
+    # Searches over only the sources changed since an earlier result (see apply_update).
+    searches_patched: int = 0
 
     def text(self, e: Evidence) -> str | None:
         return self.texts.get(e.evidence_id)
@@ -145,22 +153,14 @@ class IncrementalSearch:
         )
         return Plan(nodes=tuple(nodes), output_id="merged")
 
-    async def search(
-        self, queries: Sequence[str], *, principal: str, scope: str, top_k: int = 5
-    ) -> SearchResult:
-        """Raises AccessDenied (before any search or reuse) if `principal` may not read `scope`,
-        or PolicyUnavailable if the authorization backend fails."""
-        plan = self.plan(queries, scope=scope, top_k=top_k)
+    async def _execute(
+        self, plan: Plan, principal: str, *, reuse: bool
+    ) -> tuple[_Executed, dict[str, str]]:
         # A fresh executor per call reads each retriever's current data_version.
         ops: list[Operator[Any]] = [*self.retrievers, RRFOperator(), MergeOperator()]
-        result = await Executor(self.store, ops, self.policy).execute(plan, principal=principal)
-        external = {n.id for n in plan.nodes if n.operator == ExternalRetriever.name}
-        status = {t.node_id: t.status for t in result.trace}
-        unique = list(dict.fromkeys(queries))
-        per_query = {}
-        for i, q in enumerate(unique):
-            nid = f"q{i}_r0" if len(self.retrievers) == 1 else f"q{i}_fused"
-            per_query[q] = result.artifacts[nid].evidence
+        result = await Executor(self.store, ops, self.policy).execute(
+            plan, principal=principal, reuse=reuse
+        )
         # Fusion and merge keep each passage's content hash, so texts are found by hash.
         texts: dict[str, str] = {}
         by_hash: dict[str, str] = {}
@@ -180,14 +180,38 @@ class IncrementalSearch:
             for e in art.evidence:
                 if e.content_hash in by_hash:
                     texts[e.evidence_id] = by_hash[e.content_hash]
+        all_ids = {e.evidence_id for a in result.artifacts.values() for e in a.evidence}
+        return _Executed(result, missing_texts=bool(all_ids - texts.keys())), texts
+
+    async def search(
+        self, queries: Sequence[str], *, principal: str, scope: str, top_k: int = 5
+    ) -> SearchResult:
+        """Raises AccessDenied (before any search or reuse) if `principal` may not read `scope`,
+        or PolicyUnavailable if the authorization backend fails."""
+        plan = self.plan(queries, scope=scope, top_k=top_k)
+        result, texts = await self._execute(plan, principal, reuse=True)
+        if result.missing_texts:
+            # Another process sharing the store saved a result before its passage text, or
+            # evicted the text of a result this process still holds in memory. Rare; searching
+            # again (no reuse) gives the same evidence with its text.
+            self.store.clear_memory_cache()
+            result, texts = await self._execute(plan, principal, reuse=False)
+        external = {n.id for n in plan.nodes if n.operator == ExternalRetriever.name}
+        status = {t.node_id: t.status for t in result.execution.trace}
+        unique = list(dict.fromkeys(queries))
+        per_query = {}
+        for i, q in enumerate(unique):
+            nid = f"q{i}_r0" if len(self.retrievers) == 1 else f"q{i}_fused"
+            per_query[q] = result.execution.artifacts[nid].evidence
         if self.max_cached_per_scope is not None:
             await self.store.evict(scope=scope, max_artifacts=self.max_cached_per_scope)
         return SearchResult(
-            evidence=result.output.evidence,
+            evidence=result.execution.output.evidence,
             per_query=per_query,
             searches_run=sum(status[n] is NodeStatus.EXECUTED for n in external),
             searches_reused=sum(status[n] is NodeStatus.REUSED for n in external),
             texts=texts,
+            searches_patched=sum(status[n] is NodeStatus.PATCHED for n in external),
         )
 
     def search_sync(

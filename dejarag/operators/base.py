@@ -81,6 +81,24 @@ class Operator(ABC, Generic[P]):
         """
         return revoked
 
+    def update_history(self) -> Sequence[tuple[BoundVersions, frozenset[str]]]:
+        """Earlier versions of this operator's data, most recent first, each with the sources
+        changed (added, edited or deleted) since then. Used only with `revocation_reuse`, to
+        patch a result from an earlier version (Executor._resolve_by_basis). Default: none."""
+        return ()
+
+    async def run_incremental(
+        self,
+        params: P,
+        previous: Sequence[Evidence],
+        changed: frozenset[str],
+        ctx: ExecutionContext,
+    ) -> Sequence[Evidence]:
+        """The result for the current data, given `previous` (an exact result for an earlier
+        version that contains none of `changed`): the top-k of `previous` together with the
+        best `changed` sources. Only operators that return `update_history` implement it."""
+        raise NotImplementedError
+
     @abstractmethod
     async def run(
         self, params: P, inputs: Sequence[Artifact], ctx: ExecutionContext

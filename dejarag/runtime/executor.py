@@ -35,6 +35,7 @@ class NodeStatus(StrEnum):
     EXECUTED = "executed"
     REUSED = "reused"
     SKIPPED = "skipped"  # gated off (e.g. existing evidence was sufficient)
+    PATCHED = "patched"  # an earlier version's result, updated by searching only changed sources
 
 
 @dataclass(frozen=True)
@@ -283,16 +284,71 @@ class Executor:
             now=now,
             excluded_sources=view.revoked,
         )
-        evidence = tuple(
-            await asyncio.wait_for(op.run(params, inputs, ctx), timeout=self.node_timeout_s)
-        )
+        status = NodeStatus.EXECUTED
+        patch = None
+        if reuse and self.policy.can_read(principal, node.access_scope):
+            patch = await self._previous_version_result(node, op, hashes, relevant, view)
+        if patch is not None:
+            previous, changed = patch
+            run = op.run_incremental(params, previous, changed, ctx)
+            status = NodeStatus.PATCHED
+        else:
+            run = op.run(params, inputs, ctx)
+        evidence = tuple(await asyncio.wait_for(run, timeout=self.node_timeout_s))
         leaked = {e.source_id for e in evidence} & view.revoked
         if leaked:
             raise AccessDenied(f"node {node.id!r} returned revoked sources {sorted(leaked)}")
         artifact = self._artifact(node, op, sig, access_fp, inputs, evidence, now)
         await self.store.put_artifact(artifact)
         await self.store.put_revocation_basis(sig, family, relevant)
-        return artifact, NodeTrace(node.id, node.operator, sig, NodeStatus.EXECUTED, rejected)
+        return artifact, NodeTrace(node.id, node.operator, sig, status, rejected)
+
+    async def _previous_version_result(
+        self,
+        node: Node,
+        op: Operator[Any],
+        hashes: Sequence[str],
+        relevant: frozenset[str],
+        view: _ScopeView,
+    ) -> tuple[Sequence[Evidence], frozenset[str]] | None:
+        """An exact result from an earlier data version that a search over only the changed
+        sources can bring up to date, with those changed sources.
+
+        Claim (independent scores): let R be the top-k of the sources visible at version V
+        under revoked set A. If every source changed since V is named in C, A <= B (revoked
+        now) and R contains nothing in C or B, then every source visible now is either in C,
+        or was visible at V with the same score and ranked below R. So the top-k now is the
+        top-k of R together with the top-k of the visible sources in C.
+        """
+        for bound, changed in op.update_history():
+            old_node = node.model_copy(
+                update={
+                    "source_snapshot": bound.source_snapshot,
+                    "index_version": bound.index_version,
+                    "model_version": bound.model_version,
+                }
+            )
+            old_family = node_signature(
+                old_node, op.version, hashes, access_fingerprint(node.access_scope, frozenset())
+            )
+            candidates = await self.store.revocation_candidates(old_family)
+            candidates.sort(key=lambda c: (c[1] != relevant, c[0]))
+            for cand_sig, basis in candidates:
+                if not revocation_basis_ok(basis, relevant):
+                    continue
+                try:
+                    cached = await self.store.get_artifact(cand_sig)
+                except ValueError:
+                    continue
+                if cached is None or cached.access_policy_version != access_fingerprint(
+                    node.access_scope, basis
+                ):
+                    continue
+                sources = {e.source_id for e in cached.evidence}
+                if sources & (changed | view.revoked):
+                    continue
+                return cached.evidence, changed
+        return None
 
     async def _resolve(
         self,
