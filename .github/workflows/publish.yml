@@ -1,0 +1,69 @@
+# Publish to PyPI when a GitHub release is published, using Trusted Publishing (no token).
+#
+# One-time setup on pypi.org: project "dejarag" -> Settings -> Publishing -> Add a GitHub
+# publisher with owner "Peasac", repository "DejaRAG", workflow "publish.yml", environment "pypi".
+#
+# To release: bump the version in pyproject.toml and dejarag/__init__.py, merge to main, then
+# create a GitHub release with tag "v<version>" (e.g. v0.1.1).
+
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - run: uv sync --locked
+      - run: uv run pytest
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - name: Check the tag matches the package version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(uv run --no-project python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          init=$(grep -oP '__version__ = "\K[^"]+' dejarag/__init__.py)
+          if [ "$TAG" != "v$version" ] || [ "$init" != "$version" ]; then
+            echo "tag $TAG, pyproject $version, __init__ $init: these must agree (tag = v<version>)"
+            exit 1
+          fi
+      - run: uv build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/dejarag/
+    permissions:
+      id-token: write # lets PyPI verify this workflow; no stored secret
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

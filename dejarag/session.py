@@ -22,6 +22,7 @@ from typing import Any
 from dejarag.compiler.compiler import CompileResult, IntentCompiler
 from dejarag.compiler.intent import Intent, render_question
 from dejarag.compiler.planner import Planner
+from dejarag.evidence.access import check_access
 from dejarag.runtime.answer import Answer, AnswerGenerator, FactAnswerGenerator
 from dejarag.runtime.executor import ExecutionResult, Executor, NodeStatus
 from dejarag.runtime.models import Plan
@@ -95,7 +96,7 @@ class Session:
         entity_names: Mapping[str, str] | None = None,
     ) -> None:
         # Fail closed at creation too, not only at execution time.
-        executor.policy.check(principal, planner.c.access_scope)
+        check_access(executor.policy, principal, planner.c.access_scope)
         self.compiler = compiler
         self.planner = planner
         self.executor = executor

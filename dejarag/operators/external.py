@@ -1,7 +1,7 @@
-"""Bring your own retriever: wrap any async search function as a DejaRAG operator.
+"""Bring your own retriever: wrap any search function (sync or async) as a DejaRAG operator.
 
-The function can call anything: a vector database, Elasticsearch, a hosted search API. What
-DejaRAG needs from it, and cannot check by itself:
+Sync functions run in a worker thread. The function can call anything: a vector database,
+Elasticsearch, a hosted search API. What DejaRAG needs from it, and cannot check by itself:
 
 1. **Deterministic for a given `data_version`.** Same query, same visible documents, same
    result. If one signature ever produces two different results, the evidence store raises
@@ -23,6 +23,7 @@ with collection statistics).
 from __future__ import annotations
 
 import asyncio
+import inspect
 import math
 import unicodedata
 from collections.abc import Awaitable, Callable, Sequence
@@ -55,7 +56,7 @@ class SearchRequest:
     exclude_sources: frozenset[str]  # revoked: filter before ranking, never return
 
 
-SearchFn = Callable[[SearchRequest], Awaitable[Sequence[Hit]]]
+SearchFn = Callable[[SearchRequest], Awaitable[Sequence[Hit]] | Sequence[Hit]]
 DomainFn = Callable[[str, str], frozenset[str]]  # (query, scope) -> sources it could return
 
 
@@ -106,6 +107,9 @@ class ExternalRetriever(Operator[ExternalParams]):
         self.domain = domain
         self.timeout_s = timeout_s
         self._texts: dict[str, str] = {}  # content hash -> text, for display
+        self._is_async = inspect.iscoroutinefunction(search) or inspect.iscoroutinefunction(
+            type(search).__call__
+        )
 
     @property
     def bound_versions(self) -> BoundVersions:
@@ -127,6 +131,20 @@ class ExternalRetriever(Operator[ExternalParams]):
             return revoked  # black box: every revocation might matter
         return revoked & self.domain(params.query, access_scope)
 
+    async def _call(self, req: SearchRequest) -> Sequence[Hit]:
+        if self._is_async:
+            out = self.search(req)
+        else:
+            # Note: a timed-out sync call keeps running in its thread; its result is discarded.
+            out = await asyncio.to_thread(self.search, req)
+        if inspect.isawaitable(out):
+            out = await out
+        if not isinstance(out, Sequence) or isinstance(out, (str, bytes)):
+            raise RetrieverContractError(f"{self.retriever_id}: must return a list of Hit")
+        if not all(isinstance(h, Hit) for h in out):
+            raise RetrieverContractError(f"{self.retriever_id}: results must be Hit objects")
+        return out
+
     def text_for(self, evidence: Evidence) -> str | None:
         """The passage text, if this process saw it (results reused from a persistent store
         after a restart have none)."""
@@ -136,7 +154,7 @@ class ExternalRetriever(Operator[ExternalParams]):
         self, params: ExternalParams, inputs: Sequence[Artifact], ctx: ExecutionContext
     ) -> Sequence[Evidence]:
         req = SearchRequest(params.query, params.top_k, ctx.access_scope, ctx.excluded_sources)
-        hits = list(await asyncio.wait_for(self.search(req), timeout=self.timeout_s))
+        hits = list(await asyncio.wait_for(self._call(req), timeout=self.timeout_s))
         if len(hits) > params.top_k:
             raise RetrieverContractError(f"{self.retriever_id}: more than top_k results")
         leaked = sorted({h.source_id for h in hits} & ctx.excluded_sources)
