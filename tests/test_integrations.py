@@ -283,3 +283,68 @@ def test_langchain_scores_independent_skips_unaffected_searches() -> None:
         [Q_AZ, Q_GCP], principal="alice", scope=SCOPE, top_k=1
     )
     assert [e.evidence_id for e in r.evidence] == [e.evidence_id for e in fresh.evidence]
+
+
+NEW_DOC = {"aws-dr-2": "aws disaster recovery"}
+
+
+def test_langchain_apply_update_patches_with_only_sources() -> None:
+    store, policy = _lc_store(), _policy()
+    retriever = from_langchain_vectorstore(
+        store,
+        "lc",
+        data_version="1",
+        filter_for=callable_filter("source"),
+        score="similarity",
+        scores_independent=True,
+    )
+    inc = IncrementalSearch([retriever], policy)
+    inc.search_sync([Q_AWS, Q_GCP], principal="alice", scope=SCOPE, top_k=2)
+    store.add_documents(
+        [Document(page_content=t, metadata={"source": s}) for s, t in NEW_DOC.items()],
+        ids=list(NEW_DOC),
+    )
+    retriever.apply_update("2", NEW_DOC)
+    r = inc.search_sync([Q_AWS, Q_GCP], principal="alice", scope=SCOPE, top_k=2)
+    assert (r.searches_run, r.searches_patched) == (0, 2)
+    fresh_store = _lc_store({**DOCS, **NEW_DOC})
+    fresh = IncrementalSearch(
+        [
+            from_langchain_vectorstore(
+                fresh_store,
+                "lc",
+                data_version="2",
+                filter_for=callable_filter("source"),
+                score="similarity",
+                scores_independent=True,
+            )
+        ],
+        policy,
+    ).search_sync([Q_AWS, Q_GCP], principal="alice", scope=SCOPE, top_k=2)
+    assert [e.evidence_id for e in r.evidence] == [e.evidence_id for e in fresh.evidence]
+    assert "aws-dr-2" in _sources(r)
+
+
+def test_nin_filter_adds_in_for_only_sources() -> None:
+    req = SearchRequest("q", 3, SCOPE, frozenset({"a"}), only_sources=frozenset({"b", "c"}))
+    assert nin_filter("source")(req) == {
+        "$and": [{"source": {"$nin": ["a"]}}, {"source": {"$in": ["b", "c"]}}]
+    }
+
+
+def test_llamaindex_apply_update_patches_with_only_sources() -> None:
+    policy = _policy()
+    index = _llama_index()
+    retriever = from_llamaindex(index, "li", data_version="1", scores_independent=True)
+    inc = IncrementalSearch([retriever], policy)
+    inc.search_sync([Q_AWS, Q_GCP], principal="alice", scope=SCOPE, top_k=2)
+    index.insert_nodes(
+        [
+            TextNode(text=t, id_=s, metadata={"source": s, "scope": SCOPE})
+            for s, t in NEW_DOC.items()
+        ]
+    )
+    retriever.apply_update("2", NEW_DOC)
+    r = inc.search_sync([Q_AWS, Q_GCP], principal="alice", scope=SCOPE, top_k=2)
+    assert (r.searches_run, r.searches_patched) == (0, 2)
+    assert "aws-dr-2" in _sources(r)

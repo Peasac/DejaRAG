@@ -20,6 +20,9 @@ node is simply recomputed and, being deterministic, yields the same artifact has
 dependents' signatures and stored artifacts remain valid.
 
 The stdlib `sqlite3` driver is blocking, so every call runs in a worker thread behind a lock.
+A file store may be shared by several processes on one machine (WAL mode, busy timeout). Each
+process's in-memory LRU stays correct because artifact rows are immutable: another process can
+only add rows or evict them, and an evicted artifact that is still cached here is still exact.
 """
 
 from __future__ import annotations
@@ -138,10 +141,23 @@ class EvidenceStore:
     buffered and flushed in batches, before eviction, and on close."""
 
     def __init__(
-        self, path: str | Path = ":memory:", *, cache_size: int = 4096, flush_every: int = 256
+        self,
+        path: str | Path = ":memory:",
+        *,
+        cache_size: int = 4096,
+        flush_every: int = 256,
+        busy_timeout_s: float = 10.0,
     ) -> None:
-        self._conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
+        self._conn = sqlite3.connect(
+            str(path), check_same_thread=False, isolation_level=None, timeout=busy_timeout_s
+        )
         self._lock = threading.Lock()
+        if str(path) != ":memory:":
+            # Several processes on one machine may share a file store: WAL lets readers run
+            # alongside the single writer, and writers wait up to `busy_timeout_s` for their
+            # turn instead of failing. Not for network filesystems.
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.executescript(_SCHEMA)
         self._cache_size = cache_size
         self._flush_every = flush_every
@@ -409,19 +425,19 @@ class EvidenceStore:
         payload = json.dumps(sorted(revoked))
 
         def fn(c: sqlite3.Connection) -> None:
+            # Insert-or-ignore, then compare: safe when another process inserts concurrently.
+            c.execute(
+                "INSERT OR IGNORE INTO revocation_basis (signature, family, revoked)"
+                " VALUES (?, ?, ?)",
+                (signature, family, payload),
+            )
             row = c.execute(
                 "SELECT family, revoked FROM revocation_basis WHERE signature = ?", (signature,)
             ).fetchone()
-            if row is not None:
-                if (row[0], row[1]) != (family, payload):
-                    raise DeterminismViolation(
-                        f"signature {signature[:12]} already has a different revocation basis"
-                    )
-                return
-            c.execute(
-                "INSERT INTO revocation_basis (signature, family, revoked) VALUES (?, ?, ?)",
-                (signature, family, payload),
-            )
+            if row is None or (row[0], row[1]) != (family, payload):
+                raise DeterminismViolation(
+                    f"signature {signature[:12]} already has a different revocation basis"
+                )
 
         await self._run(fn)
 

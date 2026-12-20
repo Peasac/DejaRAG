@@ -42,6 +42,12 @@ def _filters(req: SearchRequest, source_key: str, scope_key: str | None) -> Meta
                 key=source_key, value=sorted(req.exclude_sources), operator=FilterOperator.NIN
             )
         )
+    if req.only_sources is not None:
+        parts.append(
+            MetadataFilter(
+                key=source_key, value=sorted(req.only_sources), operator=FilterOperator.IN
+            )
+        )
     if scope_key is not None:
         parts.append(
             MetadataFilter(key=scope_key, value=req.access_scope, operator=FilterOperator.EQ)

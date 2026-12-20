@@ -269,3 +269,48 @@ def test_core_import_does_not_need_the_server_extra() -> None:
     assert out.stdout.strip() == "False"
     with open(Path(__file__).parents[1] / "pyproject.toml", "rb") as f:
         assert dejarag.__version__ == tomllib.load(f)["project"]["version"]
+
+
+# -- several processes sharing one file store -----------------------------------------------
+
+
+def _worker(path: str, seed: int) -> list[tuple[str, ...]]:
+    import random as _random
+
+    rng = _random.Random(seed)
+    queries = [Q_AWS, Q_AZ, Q_GCP]
+    out = []
+    with IncrementalSearch(
+        [ExternalRetriever("docs", SyncEngine(), data_version="1")],
+        CallbackPolicy(_allow_alice),
+        store=path,
+        max_cached_per_scope=4,  # evictions race with other processes' reads
+    ) as inc:
+        for _ in range(25):
+            qs = rng.sample(queries, rng.randint(1, 3))
+            r = inc.search_sync(qs, principal="alice", scope=SCOPE, top_k=2)
+            out.append(tuple(e.evidence_id for e in r.evidence))
+            assert all(r.text(e) == DOCS[e.source_id] for e in r.evidence)
+    return out
+
+
+def test_processes_can_share_a_file_store(tmp_path: Path) -> None:
+    import multiprocessing as mp
+
+    path = str(tmp_path / "shared.sqlite3")
+    with mp.get_context("spawn").Pool(4) as pool:
+        results = pool.starmap(_worker, [(path, s) for s in range(4)])
+    fresh = IncrementalSearch(
+        [ExternalRetriever("docs", SyncEngine(), data_version="1")], CallbackPolicy(_allow_alice)
+    )
+    expected = {
+        qs: tuple(
+            e.evidence_id
+            for e in fresh.search_sync(list(qs), principal="alice", scope=SCOPE, top_k=2).evidence
+        )
+        for qs in __import__("itertools").chain.from_iterable(
+            __import__("itertools").permutations([Q_AWS, Q_AZ, Q_GCP], n) for n in (1, 2, 3)
+        )
+    }
+    seen = {ids for run in results for ids in run}
+    assert seen <= set(expected.values())  # every shared-store result equals a fresh search

@@ -123,6 +123,13 @@ def test_small_oracle_run_sanity(world: Any, tmp_path: Path) -> None:
             assert r["recall"] == f["recall"] and r["n_evidence"] == f["n_evidence"]
             assert r["retrieval_ops"] <= f["retrieval_ops"]
     assert totals["dejarag"]["ops"] < totals["full"]["ops"]
+    # Dense reuse across revocations: still exact, never more searches than dejarag.
+    assert totals["dq_dense_basis"]["stale"] == 0
+    for (sysname, seq, step), r in by.items():
+        if sysname == "dq_dense_basis":
+            assert r["output_key"] == by[("full", seq, step)]["output_key"]
+            assert r["output_key"] == by[("full_dense_basis", seq, step)]["output_key"]
+            assert r["retrieval_ops"] <= by[("dejarag", seq, step)]["retrieval_ops"]
     text = render(meta, rows)
     assert "Go / no-go" in text and "exact_versioned" in text
     json.dumps(meta)

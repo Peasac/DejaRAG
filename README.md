@@ -85,6 +85,16 @@ retriever = DejaRAGRetriever(search=inc, principal=user, scope=team)  # use it i
   flat index, InMemoryVectorStore). Then withdrawing a document reruns only the searches whose
   results contained it. **Not** for BM25 or approximate indexes such as HNSW (Chroma's default):
   there it can return results that differ from a fresh search. If unsure, leave it off.
+  On our SEC benchmark it saved nothing, because each withdrawn section was in the results
+  anyway (see `project.md`, Phase 30); it helps when withdrawn documents are usually elsewhere.
+- **Document updates, same condition:** instead of bumping `data_version`, call
+  `search.apply_update("v2", changed_sources={"doc-7", "doc-9"})` naming every document added,
+  edited or deleted. Cached results that contain none of them are then patched by one search over
+  only those documents (`req.only_sources`, which your function must honour) instead of rerun;
+  `r.searches_patched` counts these. Naming too few documents allows outdated results: when
+  unsure, bump `data_version`.
+- **Several worker processes on one machine** can share one `store="cache.sqlite3"` file (WAL
+  mode). Not on network filesystems.
 
 ## See it
 
@@ -198,7 +208,7 @@ Saturated (recall 1.000), so it cannot tell retrieval quality apart.
 - **Epochs**: a superseded request can never commit.
 
 Python 3.11+, asyncio, Pydantic v2, SQLite, BM25 + dense retrieval, FastAPI,
-local models via Ollama. 241 offline tests.
+local models via Ollama. 267 offline tests.
 
 ## Commands
 

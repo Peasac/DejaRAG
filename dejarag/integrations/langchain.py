@@ -49,12 +49,18 @@ FilterFor = Callable[[SearchRequest], Any]
 
 def nin_filter(source_key: str = "source") -> FilterFor:
     """`{source_key: {"$nin": [...]}}`: the Mongo-style filter used by Chroma, PGVector,
-    Pinecone, MongoDB Atlas and others. Returns None when nothing is excluded."""
+    Pinecone, MongoDB Atlas and others (plus `$in` when only some sources may be searched).
+    Returns None when nothing is restricted."""
 
     def make(req: SearchRequest) -> Any:
-        if not req.exclude_sources:
+        parts = []
+        if req.exclude_sources:
+            parts.append({source_key: {"$nin": sorted(req.exclude_sources)}})
+        if req.only_sources is not None:
+            parts.append({source_key: {"$in": sorted(req.only_sources)}})
+        if not parts:
             return None
-        return {source_key: {"$nin": sorted(req.exclude_sources)}}
+        return parts[0] if len(parts) == 1 else {"$and": parts}
 
     return make
 
@@ -63,10 +69,16 @@ def callable_filter(source_key: str = "source") -> FilterFor:
     """A `Document -> bool` predicate, for stores that take one (e.g. InMemoryVectorStore)."""
 
     def make(req: SearchRequest) -> Any:
-        if not req.exclude_sources:
+        if not req.exclude_sources and req.only_sources is None:
             return None
         excluded = frozenset(req.exclude_sources)
-        return lambda doc: doc.metadata.get(source_key) not in excluded
+        only = req.only_sources
+
+        def keep(doc: Any) -> bool:
+            src = doc.metadata.get(source_key)
+            return src not in excluded and (only is None or src in only)
+
+        return keep
 
     return make
 
@@ -107,10 +119,10 @@ def from_langchain_vectorstore(
 
     async def search(req: SearchRequest) -> Sequence[Hit]:
         flt = filter_for(req) if filter_for is not None else None
-        if req.exclude_sources and flt is None:
+        if (req.exclude_sources or req.only_sources is not None) and flt is None:
             raise RetrieverContractError(
-                f"{retriever_id}: sources are revoked but no filter_for was given; refusing to "
-                "filter after ranking"
+                f"{retriever_id}: sources are restricted but no filter_for was given; refusing "
+                "to filter after ranking"
             )
         kwargs: dict[str, Any] = {} if flt is None else {"filter": flt}
         if score == "relevance":
