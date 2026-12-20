@@ -269,3 +269,17 @@ def test_llamaindex_retriever_returns_nodes() -> None:
     assert nodes and all(n.node.get_content() == DOCS[n.node.metadata["source"]] for n in nodes)
     again = asyncio.run(retriever.aretrieve(Q_AWS))
     assert [n.node.node_id for n in again] == [n.node.node_id for n in nodes]
+
+
+def test_langchain_scores_independent_skips_unaffected_searches() -> None:
+    """InMemoryVectorStore is exact brute-force cosine search, so the flag is valid there."""
+    store, policy = _lc_store(), _policy()
+    inc = _lc_inc(store, policy, scores_independent=True)
+    inc.search_sync([Q_AZ, Q_GCP], principal="alice", scope=SCOPE, top_k=1)
+    policy.revoke_source(SCOPE, "aws-backup")  # not in either result
+    r = inc.search_sync([Q_AZ, Q_GCP], principal="alice", scope=SCOPE, top_k=1)
+    assert r.searches_run == 0
+    fresh = _lc_inc(_lc_store(), policy, scores_independent=True).search_sync(
+        [Q_AZ, Q_GCP], principal="alice", scope=SCOPE, top_k=1
+    )
+    assert [e.evidence_id for e in r.evidence] == [e.evidence_id for e in fresh.evidence]

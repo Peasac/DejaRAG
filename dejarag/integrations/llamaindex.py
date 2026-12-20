@@ -60,6 +60,7 @@ def from_llamaindex(
     start_key: str = "start_char_idx",
     model_version: str | None = None,
     retriever_kwargs: dict[str, Any] | None = None,
+    scores_independent: bool = False,
     timeout_s: float = 30.0,
 ) -> ExternalRetriever:
     """Wrap a LlamaIndex index (anything with `as_retriever`) as a DejaRAG search step.
@@ -68,6 +69,8 @@ def from_llamaindex(
     - `scope_key`: node metadata field holding the scope, if one index holds several.
     - `version_key`: metadata field with a document version; if None, the text's hash.
     - Scores are taken as higher-is-better (similarity), as LlamaIndex vector retrievers return.
+    - `scores_independent`: see `ExternalRetriever`. Only for exact search (e.g. the default
+      SimpleVectorStore); not for approximate indexes.
     """
     extra = dict(retriever_kwargs or {})
 
@@ -112,6 +115,7 @@ def from_llamaindex(
         search,
         data_version=data_version,
         model_version=model_version,
+        scores_independent=scores_independent,
         timeout_s=timeout_s,
     )
 

@@ -65,3 +65,11 @@ def _fresh(node: Node, ctx: ReuseContext) -> bool:
             return False  # unknown freshness -> recompute
         return ctx.now - ctx.last_verified_at <= timedelta(seconds=node.max_age_s)
     return False  # unknown policy -> recompute
+
+
+def revocation_basis_ok(basis: frozenset[str], revoked_now: frozenset[str]) -> bool:
+    """For operators with `revocation_reuse`: a result computed while `basis` was revoked can
+    still be exact now only if every source revoked then is still revoked (a restored source
+    might rank into the top-k). Whether the result's own sources are revoked now is checked by
+    `reuse_rejection_reason` ("revoked_source")."""
+    return basis <= revoked_now

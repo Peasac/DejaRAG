@@ -28,7 +28,7 @@ from dejarag.evidence.store import EvidenceStore
 from dejarag.operators.base import BoundVersions, ExecutionContext, Operator
 from dejarag.runtime.models import FreshnessPolicy, Node, Plan, PlanValidationError
 from dejarag.runtime.signature import node_signature
-from dejarag.runtime.validate import ReuseContext, reuse_rejection_reason
+from dejarag.runtime.validate import ReuseContext, reuse_rejection_reason, revocation_basis_ok
 
 
 class NodeStatus(StrEnum):
@@ -201,6 +201,93 @@ class Executor:
             created_at=now,
         )
 
+    async def _resolve_by_basis(
+        self,
+        node: Node,
+        op: Operator[Any],
+        params: Any,
+        inputs: Sequence[Artifact],
+        view: _ScopeView,
+        principal: str,
+        reuse: bool,
+    ) -> tuple[Artifact, NodeTrace]:
+        """Reuse across revocations for operators with `revocation_reuse`.
+
+        Claim: if a result R was computed as the top-k of the sources visible while A was
+        revoked, scores do not depend on which other sources are visible, and now B is revoked
+        with A <= B and no source of R in B, then R is the top-k of the sources visible now.
+        (Every source visible now was visible then and ranked below R's members, or R had fewer
+        than k members and no other source qualified.) Restorations (A not <= B) recompute.
+
+        Each executed result is stored under its exact signature (with the full revoked set B)
+        plus a basis row (family, B). Evidence provenance uses the family signature, so a reused
+        result is identical to a fresh one, field for field.
+        """
+        hashes = [a.artifact_hash for a in inputs]
+        family = node_signature(
+            node, op.version, hashes, access_fingerprint(node.access_scope, frozenset())
+        )
+        access_fp = access_fingerprint(node.access_scope, view.revoked)
+        sig = node_signature(node, op.version, hashes, access_fp)
+        rejected: str | None = None
+        if reuse:
+            may_read = self.policy.can_read(principal, node.access_scope)
+            candidates = await self.store.revocation_candidates(family)
+            candidates.sort(key=lambda c: (c[1] != view.revoked, c[0]))  # exact match first
+            for cand_sig, basis in candidates:
+                if not revocation_basis_ok(basis, view.revoked):
+                    rejected = rejected or "restored_source"
+                    continue
+                try:
+                    cached = await self.store.get_artifact(cand_sig)
+                except ValueError:
+                    rejected = "corrupt"
+                    continue
+                if cached is None:
+                    continue
+                expected_fp = access_fingerprint(node.access_scope, basis)
+                if cached.access_policy_version != expected_fp:
+                    rejected = "revocation_basis"
+                    continue
+                now = self.clock()
+                last_verified = (
+                    await self.store.last_verified_at(cand_sig)
+                    if node.freshness_policy is FreshnessPolicy.TTL
+                    else None
+                )
+                rctx = ReuseContext(
+                    signature=cand_sig,
+                    inputs=inputs,
+                    access_policy_version=expected_fp,
+                    revoked_sources=view.revoked,
+                    principal_may_read=may_read,
+                    now=now,
+                    last_verified_at=last_verified,
+                )
+                reason = reuse_rejection_reason(node, op, cached, rctx)
+                if reason is None:
+                    await self.store.touch(cand_sig, now)
+                    return cached, NodeTrace(node.id, node.operator, cand_sig, NodeStatus.REUSED)
+                rejected = reason
+
+        now = self.clock()
+        ctx = ExecutionContext(
+            signature=family,
+            access_scope=node.access_scope,
+            now=now,
+            excluded_sources=view.revoked,
+        )
+        evidence = tuple(
+            await asyncio.wait_for(op.run(params, inputs, ctx), timeout=self.node_timeout_s)
+        )
+        leaked = {e.source_id for e in evidence} & view.revoked
+        if leaked:
+            raise AccessDenied(f"node {node.id!r} returned revoked sources {sorted(leaked)}")
+        artifact = self._artifact(node, op, sig, access_fp, inputs, evidence, now)
+        await self.store.put_artifact(artifact)
+        await self.store.put_revocation_basis(sig, family, view.revoked)
+        return artifact, NodeTrace(node.id, node.operator, sig, NodeStatus.EXECUTED, rejected)
+
     async def _resolve(
         self,
         node: Node,
@@ -212,6 +299,8 @@ class Executor:
         op = self.operator_for(node)
         inputs = [done[i] for i in node.input_ids]
         params = op.parse_params(node.canonical_parameters)
+        if self.precise_access and op.revocation_reuse and node.skip_if_nonempty is None:
+            return await self._resolve_by_basis(node, op, params, inputs, view, principal, reuse)
         deps = (
             op.access_dependencies(params, node.access_scope, view.revoked)
             if self.precise_access

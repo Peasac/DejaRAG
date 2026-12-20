@@ -45,6 +45,13 @@ class Operator(ABC, Generic[P]):
     params_model: ClassVar[type[BaseModel]]
     min_inputs: ClassVar[int] = 0
     max_inputs: ClassVar[int | None] = 0
+    # Opt-in, per instance. True only if the result is the top-k of the visible sources under
+    # a deterministic order whose scores do not depend on which other sources are visible
+    # (e.g. exact vector similarity; not BM25, not approximate nearest-neighbour search). Then
+    # revoking sources outside a result cannot change it, and the executor may reuse a result
+    # across such revocations (see Executor._resolve_by_basis). Claiming it falsely allows
+    # results that differ from a fresh search.
+    revocation_reuse: bool = False
 
     @property
     @abstractmethod
