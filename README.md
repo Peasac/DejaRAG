@@ -14,6 +14,39 @@ Research prototype; nothing here claims novelty. New to the topic? Start with
 Write-up with all results, including the negative ones:
 [`report/dejarag-report.md`](report/dejarag-report.md).
 
+## Use it in your app
+
+```
+pip install dejarag            # core: pydantic + numpy
+pip install "dejarag[server]"  # also the FastAPI trace server and demo
+```
+
+Wrap the search your RAG app already does. DejaRAG sends only the queries whose results can't be
+reused, and checks every reuse against your permission system:
+
+```python
+from dejarag import CallbackPolicy, ExternalRetriever, IncrementalSearch
+
+policy = CallbackPolicy(
+    can_read=lambda user, scope: acl.allows(user, scope),        # anything but True = no access
+    revoked_sources=lambda scope: acl.hidden_documents(scope),   # errors refuse the request
+)
+search = ExternalRetriever("docs", my_search, data_version=index.version)  # sync or async fn
+
+with IncrementalSearch([search], policy, store="cache.sqlite3") as inc:
+    r = inc.search_sync(queries, principal=user, scope=team, top_k=5)
+    r.evidence, r.text(r.evidence[0]), r.searches_run, r.searches_reused
+```
+
+- **Your search function** gets a `SearchRequest` and returns `Hit`s. It must give the same
+  result for the same query and `data_version`, and filter `req.exclude_sources` before ranking.
+- **Bump `data_version`** whenever the index changes; old results then stop being reused.
+- **Scopes are the unit of access.** Everyone who may read a scope sees the same documents in
+  it; if two users see different documents, give them different scopes.
+- **The cache file holds passage text.** Protect it like the index. `max_cached_per_scope=`
+  caps its size (evicted results are simply searched again).
+- Async apps use `await inc.search(...)`. Runnable example: `python examples/quickstart.py`.
+
 ## See it
 
 ```
@@ -161,7 +194,7 @@ Saturated (recall 1.000), so it cannot tell retrieval quality apart.
 - **Epochs**: a superseded request can never commit.
 
 Python 3.11+, asyncio, Pydantic v2, SQLite, BM25 + dense retrieval, FastAPI, Next.js trace UI,
-local models via Ollama. 196 offline tests.
+local models via Ollama. 212 offline tests.
 
 ## Commands
 

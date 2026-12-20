@@ -12,3 +12,6 @@ results/**/*.jsonl
 
 # External datasets (licensed separately; fetched, not redistributed)
 data/
+
+# Build output
+dist/
