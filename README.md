@@ -152,6 +152,14 @@ seven systems ([report](https://github.com/Peasac/DejaRAG/blob/main/results/delt
   fresh search on 9 of 507 turns (passages ranked by scores computed before a revocation), with
   no recall change, at 1.18x DejaRAG's searches [1.13, 1.23]
   ([report](https://github.com/Peasac/DejaRAG/blob/main/results/deltabench/report-edgar-20261221T074029Z-298b40.md)).
+- **Many users sharing one cache while access changes.** The 507 test turns as one stream from
+  20 users in 6 groups, with group joins and leaves, sections restricted and reopened, and a
+  document update halfway (6 runs). DejaRAG matched a fresh search on every turn of every run and
+  never served a hidden section. A cache that ignores permissions served hidden or outdated text
+  on 4-16% of turns. Among safe caches, the SSC-style cache differed from a fresh search on 22-65
+  turns per run and the provenance rule on 2 turns in total. DejaRAG used 0.60-0.85x the
+  searches of an exact cache keyed by each user's visible set, with every interval below 1.0
+  ([report](https://github.com/Peasac/DejaRAG/blob/main/results/deltabench/report-permissions-20261221T080523Z.md)).
 - With one cache shared across sequences: DejaRAG 1.191, provenance 1.886, cleared 2.118, full
   5.321 searches per turn. Not evidence that DejaRAG beats a well-built provenance cache: ours
   keeps one entry per key, and permissions reset between sequences, which is not how users behave
