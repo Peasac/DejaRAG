@@ -31,6 +31,7 @@ import asyncio
 import json
 import sqlite3
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from datetime import datetime
@@ -156,7 +157,7 @@ class EvidenceStore:
             # Several processes on one machine may share a file store: WAL lets readers run
             # alongside the single writer, and writers wait up to `busy_timeout_s` for their
             # turn instead of failing. Not for network filesystems.
-            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._enable_wal(busy_timeout_s)
             self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.executescript(_SCHEMA)
         self._cache_size = cache_size
@@ -164,6 +165,24 @@ class EvidenceStore:
         self._mem: OrderedDict[str, Artifact] = OrderedDict()
         self._verified: dict[str, datetime] = {}
         self._pending: dict[str, tuple[datetime, int]] = {}  # signature -> (last use, hits)
+
+    def _enable_wal(self, timeout_s: float) -> None:
+        # WAL is stored in the file, so only the first opener switches it. Switching needs an
+        # exclusive lock and SQLite does not wait for it (no busy handler), so processes that
+        # open a new file together retry here until one of them has switched it.
+        deadline = time.monotonic() + timeout_s
+        while True:
+            try:
+                mode = self._conn.execute("PRAGMA journal_mode").fetchone()[0]
+                if str(mode).lower() == "wal":
+                    return
+                self._conn.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.OperationalError as exc:
+                if "locked" not in str(exc) and "busy" not in str(exc):
+                    raise
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(0.02)
 
     def _remember(self, a: Artifact) -> None:
         if self._cache_size <= 0:
