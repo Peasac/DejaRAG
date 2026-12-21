@@ -1,6 +1,6 @@
 [project]
 name = "dejarag"
-version = "0.4.0"
+version = "0.5.0"
 description = "Reuse RAG retrieval results only when they are provably still valid: permission- and version-safe caching for your existing search"
 readme = "README.md"
 license = "MIT"
