@@ -1,4 +1,4 @@
-"""HTTP API (project.md §11) over one Runtime.
+"""HTTP API over one Runtime.
 
 AUTHENTICATION IS A PLACEHOLDER: the caller's principal is read from the `X-Principal` header
 and trusted. That is acceptable only for local development. Authorization itself is real and

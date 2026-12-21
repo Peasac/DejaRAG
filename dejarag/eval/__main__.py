@@ -99,7 +99,7 @@ def main() -> None:
     e.add_argument("--edgar-root", type=Path, help="EDGAR world dir (default: no-prefix)")
     e.add_argument("--embedder", default="hashing", help="'hashing' or an Ollama model")
     e.add_argument("--split", default="test", choices=["all", "dev", "test"])
-    # EDGAR-only options; defaults are the Phase 20 selection (project.md). Earlier runs:
+    # EDGAR-only options; defaults are the Phase 20 selection. Earlier runs:
     # --max-evidence 12 --no-headers --num-ctx 4096.
     e.add_argument("--answers", default="facts", choices=["sentences", "facts"])
     e.add_argument("--num-ctx", type=int, default=16384)

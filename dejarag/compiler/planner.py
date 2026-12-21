@@ -38,7 +38,7 @@ DIMENSION_QUERIES_V2: dict[str, str] = {
     ),
 }
 
-# Pre-registered variants (project.md, Phase 7). Values are PlannerConfig overrides.
+# Pre-registered planner variants. Values are PlannerConfig overrides.
 # Every variant pins fused_k and rerank_pool explicitly so it does not move with the library
 # defaults (A-D and R1/R2 predate the rerank stage).
 PLANNER_VARIANTS: dict[str, dict[str, object]] = {

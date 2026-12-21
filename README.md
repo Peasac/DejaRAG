@@ -12,7 +12,7 @@ search, and is checked against the user's current permissions first.
 Status: alpha. Technical report with all results, including the negative ones:
 [`report/dejarag-report.md`](https://github.com/Peasac/DejaRAG/blob/main/report/dejarag-report.md).
 Design decisions and pre-registered experiments:
-[`project.md`](https://github.com/Peasac/DejaRAG/blob/main/project.md).
+[`RESEARCH_LOG.md`](https://github.com/Peasac/DejaRAG/blob/main/RESEARCH_LOG.md).
 
 ## Use it in your app
 
@@ -85,8 +85,8 @@ retriever = DejaRAGRetriever(search=inc, principal=user, scope=team)  # use it i
   flat index, InMemoryVectorStore). Then withdrawing a document reruns only the searches whose
   results contained it. **Not** for BM25 or approximate indexes such as HNSW (Chroma's default):
   there it can return results that differ from a fresh search. If unsure, leave it off.
-  On our SEC benchmark it saved nothing when the withdrawn section held the answer (Phase 30),
-  and 5% of searches when it did not (0.949x [0.941, 0.956], Phase 32; see `project.md`).
+  On our SEC benchmark it saved nothing when the withdrawn section held the answer,
+  and 5% of searches when it did not (0.949x [0.941, 0.956]; see `RESEARCH_LOG.md`, experiments 6 and 7).
 - **Document updates, same condition:** instead of bumping `data_version`, call
   `search.apply_update("v2", changed_sources={"doc-7", "doc-9"})` naming every document added,
   edited or deleted. Cached results that contain none of them are then patched by one search over
@@ -147,7 +147,7 @@ seven systems ([report](https://github.com/Peasac/DejaRAG/blob/main/results/delt
   recall change), while DejaRAG matched on 507/507. There the simple rule is 10% cheaper than
   DejaRAG (0.899x [0.884, 0.914])
   ([report](https://github.com/Peasac/DejaRAG/blob/main/results/deltabench/report-edgar-offtarget-20261221T062422Z-35af37.md),
-  `project.md` Phase 32).
+  `RESEARCH_LOG.md` experiment 7).
 - With one cache shared across sequences: DejaRAG 1.191, provenance 1.886, cleared 2.118, full
   5.321 searches per turn. Not evidence that DejaRAG beats a well-built provenance cache: ours
   keeps one entry per key, and permissions reset between sequences, which is not how users behave
@@ -184,7 +184,7 @@ Statistics now cover only the passages a step may return;
 
 Not addressed: response-timing and cache-hit side channels, and version hashes in traces.
 
-Results dated before 2026-12-04 in `results/` and `project.md` used the old scoring.
+Results dated before 2026-12-04 in `results/` used the old scoring.
 
 ## Synthetic benchmark (40 invented providers)
 
@@ -234,7 +234,7 @@ uv run python -m dejarag.api --corpus tests/fixtures/corpus.json --grant alice:d
 - FinCacheServe (arXiv 2607.26076) already does version-checked answer caching on SEC filings, and
   permission-aware RAG caches exist. We found no work combining partial reuse on revised questions
   with both document and permission changes, after a first-pass search only.
-- Sharing ranked results across users with different permissions (Phase 24 in `project.md`) was
+- Sharing ranked results across users with different permissions (experiment 5 in `RESEARCH_LOG.md`) was
   exact but saved only 14-15% over the best exact baseline, short of the 25% set in advance.
 - The HTTP API's authentication is a placeholder; one new document reruns every search in its
   snapshot.

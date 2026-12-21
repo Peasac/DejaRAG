@@ -72,7 +72,7 @@ Evidence recall:
 | exact_versioned | n/a | 0.822 | n/a | 0.231 |
 | full | n/a | 0.822 | n/a | 0.000 |
 
-## Go / no-go reading (project.md §18)
+## Go / no-go reading (RESEARCH_LOG.md, experiment 1)
 
 - Cost: DeltaQuery uses more retrieval ops than `exact_versioned` (ratio 1.119, 95% CI [1.100, 1.138]).
 - Correctness: stale turns per sequence, DeltaQuery 0.000 [0.000, 0.000] vs `exact_versioned` 1.170 [0.960, 1.380].

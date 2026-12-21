@@ -1,4 +1,4 @@
-"""Phase 1 acceptance tests (project.md §12)."""
+"""Phase 1 acceptance tests."""
 
 from __future__ import annotations
 
