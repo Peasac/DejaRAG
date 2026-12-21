@@ -1,7 +1,7 @@
 # Incremental Retrieval for Revised Questions: Exact Reuse, Permission Changes, and Three Negative Results
 
-*Technical report, December 2026. Code, data builders, raw logs and the full decision log:
-<https://github.com/Peasac/DejaRAG> (`project.md` records every pre-registration before its run).*
+*Technical report, December 2026. Code, data builders and benchmark reports:
+<https://github.com/Peasac/DejaRAG>.*
 
 ## Abstract
 
@@ -262,7 +262,7 @@ hid behind results that looked stable.
 ```
 uv run pytest                                              # 184 offline tests
 uv run python examples/demo.py                             # deterministic demo, no network
-uv run python -m dejarag.eval oracle --bench edgar ...  # see project.md for each phase's command
+uv run python -m dejarag.eval oracle --bench edgar ...
 uv run python -m dejarag.eval.sharing                   # Section 6 (needs the EDGAR build and Ollama)
 ```
 
@@ -270,4 +270,4 @@ The EDGAR world is rebuilt from public SEC data by `dejarag/eval/edgar_bench.py`
 need a contact address in `SEC_USER_AGENT`. Raw logs and reports are in `results/deltabench/`.
 
 *Most of the code was written with an AI coding assistant. The design decisions,
-pre-registrations and their outcomes are recorded in `project.md`.*
+pre-registrations and their outcomes are summarised in this report.*

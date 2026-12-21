@@ -96,7 +96,7 @@ Evidence recall:
 | abl_dq_keys | n/a | 0.435 | n/a | 0.000 |
 | exact_versioned | n/a | 0.435 | n/a | 0.241 |
 
-## Go / no-go reading (project.md §18)
+## Go / no-go reading
 
 - Cost: DeltaQuery uses more retrieval ops than `exact_versioned` (ratio 1.119, 95% CI [1.100, 1.138]).
 - Correctness: stale turns per sequence, DeltaQuery 0.000 [0.000, 0.000] vs `exact_versioned` 1.220 [1.010, 1.430].

@@ -1,5 +1,5 @@
 """Grounding of LLM intent proposals: each fixture reproduces a failure seen in the e2e run
-(project.md Phase 5) with a scripted model output."""
+(Phase 5) with a scripted model output."""
 
 from __future__ import annotations
 

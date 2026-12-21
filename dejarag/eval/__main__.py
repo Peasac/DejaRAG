@@ -74,6 +74,12 @@ def main() -> None:
     o.add_argument("--bench", default="synth", choices=["synth", "edgar"])
     o.add_argument("--edgar-root", type=Path, help="EDGAR world dir (default: context build)")
     o.add_argument(
+        "--variant",
+        default="",
+        choices=["", "offtarget"],
+        help="EDGAR sequence variant: offtarget = revocations of sections holding no gold",
+    )
+    o.add_argument(
         "--embedder", default="hashing", help="'hashing' or an Ollama model, e.g. bge-m3"
     )
     eb = sub.add_parser("edgar-build")
@@ -81,6 +87,9 @@ def main() -> None:
     eg = sub.add_parser("edgar-generate")
     eg.add_argument("--n", type=int, default=200)
     eg.add_argument("--seq-seed", type=int, default=11)
+    eo = sub.add_parser("edgar-offtarget", help="write the off-target revocation variant")
+    eo.add_argument("--edgar-root", type=Path, help="EDGAR world dir (default: context build)")
+    eo.add_argument("--seed", type=int, default=31)
     e = sub.add_parser("e2e")
     e.add_argument("--n", type=int, default=10)
     e.add_argument("--model", default="qwen3.5:4b")
@@ -90,7 +99,7 @@ def main() -> None:
     e.add_argument("--edgar-root", type=Path, help="EDGAR world dir (default: no-prefix)")
     e.add_argument("--embedder", default="hashing", help="'hashing' or an Ollama model")
     e.add_argument("--split", default="test", choices=["all", "dev", "test"])
-    # EDGAR-only options; defaults are the Phase 20 selection (project.md). Earlier runs:
+    # EDGAR-only options; defaults are the Phase 20 selection. Earlier runs:
     # --max-evidence 12 --no-headers --num-ctx 4096.
     e.add_argument("--answers", default="facts", choices=["sentences", "facts"])
     e.add_argument("--num-ctx", type=int, default=16384)
@@ -152,6 +161,24 @@ def main() -> None:
         n_turns = sum(len(q.steps) for q in eseqs)
         print(f"wrote {BENCH_DIR} ({len(eseqs)} sequences, {n_turns} turns)")
         return
+    if args.cmd == "edgar-offtarget":
+        from dejarag.eval.edgar_bench import BENCH_DIR, BUILD_ROOT, EdgarWorld, offtarget_variant
+        from dejarag.eval.synth import Sequence
+
+        ew = EdgarWorld(args.edgar_root or BUILD_ROOT)
+        lines = (BENCH_DIR / "sequences.jsonl").read_text(encoding="utf-8").splitlines()
+        base = [Sequence.model_validate_json(x) for x in lines if x.strip()]
+        variant = offtarget_variant(ew, base, args.seed)
+        with (BENCH_DIR / "sequences-offtarget.jsonl").open("w", encoding="utf-8") as fh:
+            for q in variant:
+                fh.write(q.model_dump_json() + "\n")
+        changed = sum(
+            a.event != b.event
+            for qa, qb in zip(base, variant, strict=True)
+            for a, b in zip(qa.steps, qb.steps, strict=True)
+        )
+        print(f"wrote {BENCH_DIR / 'sequences-offtarget.jsonl'} ({changed} revocations moved)")
+        return
     if args.cmd == "oracle" and args.bench == "edgar":
         from dejarag.eval.edgar_bench import BENCH_DIR, BUILD_ROOT, EdgarWorld
         from dejarag.eval.synth import Sequence
@@ -164,12 +191,14 @@ def main() -> None:
 
             inner = asyncio.run(OllamaEmbedder.connect(args.embedder))
             emb = CachedEmbedder(inner, str(Path("data") / "edgar" / "embeddings.sqlite3"))
-        lines = (BENCH_DIR / "sequences.jsonl").read_text(encoding="utf-8").splitlines()
+        suffix = f"-{args.variant}" if args.variant else ""
+        seq_file = BENCH_DIR / f"sequences{suffix}.jsonl"
+        lines = seq_file.read_text(encoding="utf-8").splitlines()
         eseqs = [Sequence.model_validate_json(x) for x in lines if x.strip()]
         if args.split != "all":
             eseqs = [q for q in eseqs if q.split == args.split]
         RESULTS.mkdir(parents=True, exist_ok=True)
-        log = RESULTS / "oracle-edgar.jsonl"
+        log = RESULTS / f"oracle-edgar{suffix}.jsonl"
         run_id = asyncio.run(
             run_oracle(
                 ew,
@@ -182,7 +211,7 @@ def main() -> None:
                 embedder=emb,
             )
         )
-        out = write_report(log, RESULTS / f"report-edgar-{run_id}.md", run_id)
+        out = write_report(log, RESULTS / f"report-edgar{suffix}-{run_id}.md", run_id)
         print(f"run {run_id}\nlog {log}\nreport {out}")
         return
     if args.cmd == "e2e" and args.bench == "edgar":
@@ -220,7 +249,7 @@ def main() -> None:
             )
 
         run_id = asyncio.run(go_edgar())
-        out = write_report(log, RESULTS / f"report-edgar-{run_id}.md", run_id)
+        out = write_report(log, RESULTS / f"report-edgar{suffix}-{run_id}.md", run_id)
         print(f"run {run_id}\nlog {log}\nreport {out}")
         return
     if args.cmd == "edgar-probe":
