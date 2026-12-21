@@ -22,6 +22,10 @@ from dejarag.eval.synth import (
     source_id,
 )
 
+# Benchmark harness, not the store: it opens hundreds of short-lived caches per test, which is
+# slow against PostgreSQL (a schema each). The store itself is covered by the other files.
+pytestmark = pytest.mark.sqlite_only
+
 
 @pytest.fixture(scope="module")
 def world() -> Any:

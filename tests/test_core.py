@@ -149,6 +149,7 @@ def test_store_roundtrip_preserves_content(rig: Rig, index: BM25Index) -> None:
     assert [e.score for e in loaded.evidence] == [e.score for e in art.evidence]  # exact floats
 
 
+@pytest.mark.sqlite_only
 def test_store_rows_are_immutable(rig: Rig, index: BM25Index) -> None:
     art = _first_artifact(rig, index)
     conn = rig.store._raw_connection_for_tests()
@@ -180,6 +181,7 @@ def test_tampered_manifest_fails_hash_check(rig: Rig, index: BM25Index) -> None:
         Artifact.model_validate({**art.model_dump(), "evidence": art.evidence[:1]})
 
 
+@pytest.mark.sqlite_only
 def test_memory_cache_and_buffered_touches(index: BM25Index) -> None:
     from dejarag.evidence.store import EvidenceStore
 

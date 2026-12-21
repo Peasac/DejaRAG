@@ -19,6 +19,7 @@ Raw benchmark reports:
 ```
 pip install dejarag            # core: pydantic + numpy
 pip install "dejarag[server]"  # also the FastAPI trace server and demo
+pip install "dejarag[postgres]"  # share the cache between servers through PostgreSQL
 ```
 
 Wrap the search your RAG app already does. DejaRAG sends only the queries whose results can't be
@@ -95,6 +96,11 @@ retriever = DejaRAGRetriever(search=inc, principal=user, scope=team)  # use it i
   unsure, bump `data_version`.
 - **Several worker processes on one machine** can share one `store="cache.sqlite3"` file (WAL
   mode). Not on network filesystems.
+- **Several servers** can share one PostgreSQL database:
+  `store="postgresql://user:password@host/dbname"` (`pip install "dejarag[postgres]"`). The
+  tables are created on first use. Any server's result is reused by the others under the same
+  checks; eviction never removes rows another server is in the middle of writing. The database
+  holds passage text: protect it like your index.
 
 ## See it
 

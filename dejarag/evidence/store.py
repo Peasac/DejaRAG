@@ -1,4 +1,5 @@
-"""SQLite evidence store: immutable evidence rows, artifact manifests and dependency edges.
+"""Evidence store (SQLite or PostgreSQL): immutable evidence rows, artifact manifests and
+dependency edges.
 
 Content tables (evidence, artifacts, artifact_evidence, artifact_inputs) are insert-only: UPDATE
 is blocked by triggers. Re-storing an artifact under an existing signature is allowed only if its
@@ -19,10 +20,13 @@ DELETE is allowed for eviction. Eviction is always safe under content addressing
 node is simply recomputed and, being deterministic, yields the same artifact hash, so its
 dependents' signatures and stored artifacts remain valid.
 
-The stdlib `sqlite3` driver is blocking, so every call runs in a worker thread behind a lock.
-A file store may be shared by several processes on one machine (WAL mode, busy timeout). Each
-process's in-memory LRU stays correct because artifact rows are immutable: another process can
-only add rows or evict them, and an evicted artifact that is still cached here is still exact.
+Both drivers are blocking, so every call runs in a worker thread behind a lock. A SQLite file
+may be shared by several processes on one machine (WAL mode, busy timeout). A PostgreSQL store
+(`EvidenceStore("postgresql://...")`, needs `pip install "dejarag[postgres]"`) may be shared by
+processes on several machines: writers hold a shared advisory lock and eviction an exclusive
+one, so eviction never deletes rows a concurrent write is about to reference. Each process's
+in-memory LRU stays correct because artifact rows are immutable: another process can only add
+rows or evict them, and an evicted artifact that is still cached here is still exact.
 """
 
 from __future__ import annotations
@@ -111,6 +115,79 @@ CREATE TRIGGER IF NOT EXISTS artifacts_immutable BEFORE UPDATE ON artifacts
 BEGIN SELECT RAISE(ABORT, 'artifact rows are immutable'); END;
 """
 
+# Same tables for PostgreSQL. The immutability triggers call one shared function.
+_PG_TABLES = [
+    stmt.strip()
+    for stmt in _SCHEMA.split(";")
+    if stmt.strip().startswith("CREATE TABLE") or stmt.strip().startswith("CREATE INDEX")
+]
+_PG_IMMUTABLE = ("revocation_basis", "passage_text", "evidence", "artifacts")
+_PG_FUNCTION = """
+CREATE OR REPLACE FUNCTION dejarag_immutable() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+    RAISE EXCEPTION '% rows are immutable', replace(TG_TABLE_NAME, '_', ' ');
+END
+$fn$"""
+_PG_TRIGGER = """
+DO $do$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_trigger WHERE tgname = '{t}_immutable' AND tgrelid = '{t}'::regclass
+    ) THEN
+        CREATE TRIGGER {t}_immutable BEFORE UPDATE ON {t}
+        FOR EACH ROW EXECUTE FUNCTION dejarag_immutable();
+    END IF;
+END $do$"""
+# Advisory lock keys (arbitrary constants): schema setup, and writers vs eviction.
+_PG_SCHEMA_LOCK = 0x64656A61
+_PG_WRITE_LOCK = 0x64656A62
+
+
+def _is_postgres_url(path: str | Path) -> bool:
+    return isinstance(path, str) and path.startswith(("postgresql://", "postgres://"))
+
+
+class _PgCursor:
+    """psycopg cursor that takes the `?` placeholders the SQL here is written with."""
+
+    def __init__(self, cur: Any) -> None:
+        self._cur = cur
+
+    def execute(self, sql: str, params: Any = None) -> _PgCursor:
+        self._cur.execute(sql.replace("?", "%s"), params)
+        return self
+
+    def executemany(self, sql: str, rows: Any) -> _PgCursor:
+        self._cur.executemany(sql.replace("?", "%s"), rows)
+        return self
+
+    def fetchone(self) -> Any:
+        return self._cur.fetchone()
+
+    def fetchall(self) -> Any:
+        return self._cur.fetchall()
+
+    @property
+    def rowcount(self) -> int:
+        return int(self._cur.rowcount)
+
+
+class _PgConnection:
+    def __init__(self, conn: Any) -> None:
+        self.raw = conn
+
+    def cursor(self) -> _PgCursor:
+        return _PgCursor(self.raw.cursor())
+
+    def execute(self, sql: str, params: Any = None) -> _PgCursor:
+        return self.cursor().execute(sql, params)
+
+    def executemany(self, sql: str, rows: Any) -> _PgCursor:
+        return self.cursor().executemany(sql, rows)
+
+    def close(self) -> None:
+        self.raw.close()
+
+
 _EVIDENCE_COLS = (
     "e.source_id, e.source_version, e.span_start, e.span_end, e.content_hash,"
     " e.retrieval_node_id, e.score, e.extracted_claims, e.coverage_type, e.created_at"
@@ -149,22 +226,65 @@ class EvidenceStore:
         flush_every: int = 256,
         busy_timeout_s: float = 10.0,
     ) -> None:
-        self._conn = sqlite3.connect(
-            str(path), check_same_thread=False, isolation_level=None, timeout=busy_timeout_s
-        )
+        """`path`: ":memory:", a SQLite file path, or a PostgreSQL URL
+        ("postgresql://user:password@host/db")."""
         self._lock = threading.Lock()
-        if str(path) != ":memory:":
-            # Several processes on one machine may share a file store: WAL lets readers run
-            # alongside the single writer, and writers wait up to `busy_timeout_s` for their
-            # turn instead of failing. Not for network filesystems.
-            self._enable_wal(busy_timeout_s)
-            self._conn.execute("PRAGMA synchronous=NORMAL")
-        self._conn.executescript(_SCHEMA)
+        self._postgres = _is_postgres_url(path)
+        self._conn: Any
+        if self._postgres:
+            self._conn = self._connect_postgres(str(path), busy_timeout_s)
+            self._greatest = "GREATEST"
+            self._no_limit = ""
+        else:
+            self._conn = sqlite3.connect(
+                str(path), check_same_thread=False, isolation_level=None, timeout=busy_timeout_s
+            )
+            self._greatest = "max"
+            self._no_limit = "LIMIT -1"
+            if str(path) != ":memory:":
+                # Several processes on one machine may share a file store: WAL lets readers run
+                # alongside the single writer, and writers wait up to `busy_timeout_s` for
+                # their turn instead of failing. Not for network filesystems.
+                self._enable_wal(busy_timeout_s)
+                self._conn.execute("PRAGMA synchronous=NORMAL")
+            self._conn.executescript(_SCHEMA)
         self._cache_size = cache_size
         self._flush_every = flush_every
         self._mem: OrderedDict[str, Artifact] = OrderedDict()
         self._verified: dict[str, datetime] = {}
         self._pending: dict[str, tuple[datetime, int]] = {}  # signature -> (last use, hits)
+
+    @staticmethod
+    def _connect_postgres(url: str, timeout_s: float) -> _PgConnection:
+        try:
+            import psycopg
+        except ImportError as exc:  # pragma: no cover - depends on the environment
+            raise ImportError(
+                'a PostgreSQL store needs psycopg: pip install "dejarag[postgres]"'
+            ) from exc
+        raw = psycopg.connect(url, autocommit=True, connect_timeout=max(1, int(timeout_s)))
+        conn = _PgConnection(raw)
+        # Several servers may start together: create the schema under a session lock.
+        conn.execute("SELECT pg_advisory_lock(?)", (_PG_SCHEMA_LOCK,))
+        try:
+            for stmt in _PG_TABLES:
+                conn.execute(stmt)
+            conn.execute(_PG_FUNCTION)
+            for table in _PG_IMMUTABLE:
+                conn.execute(_PG_TRIGGER.format(t=table))
+        finally:
+            conn.execute("SELECT pg_advisory_unlock(?)", (_PG_SCHEMA_LOCK,))
+        return conn
+
+    def _begin(self, cur: Any, *, exclusive: bool = False) -> None:
+        """Start a write transaction. SQLite: one writer at a time. PostgreSQL: writers run
+        together under a shared lock; eviction takes it exclusively."""
+        if not self._postgres:
+            cur.execute("BEGIN IMMEDIATE")
+            return
+        cur.execute("BEGIN")
+        lock = "pg_advisory_xact_lock" if exclusive else "pg_advisory_xact_lock_shared"
+        cur.execute(f"SELECT {lock}(?)", (_PG_WRITE_LOCK,))
 
     def _enable_wal(self, timeout_s: float) -> None:
         # WAL is stored in the file, so only the first opener switches it. Switching needs an
@@ -203,12 +323,21 @@ class EvidenceStore:
             return
         batch, self._pending = self._pending, {}
 
-        def fn(c: sqlite3.Connection) -> None:
-            c.executemany(
-                "UPDATE artifact_usage SET last_used_at = max(last_used_at, ?),"
-                " hits = hits + ? WHERE signature = ?",
-                [(t.isoformat(), n, sig) for sig, (t, n) in batch.items()],
-            )
+        def fn(c: Any) -> None:
+            cur = c.cursor()
+            self._begin(cur)
+            try:
+                # Rows in signature order: concurrent writers then lock them in the same order
+                # and cannot deadlock each other.
+                cur.executemany(
+                    f"UPDATE artifact_usage SET last_used_at = {self._greatest}(last_used_at, ?),"
+                    " hits = hits + ? WHERE signature = ?",
+                    [(t.isoformat(), n, sig) for sig, (t, n) in sorted(batch.items())],
+                )
+                cur.execute("COMMIT")
+            except BaseException:
+                cur.execute("ROLLBACK")
+                raise
 
         await self._run(fn)
 
@@ -227,7 +356,7 @@ class EvidenceStore:
         await self.flush()
         await asyncio.to_thread(self._conn.close)
 
-    async def _run(self, fn: Callable[[sqlite3.Connection], T]) -> T:
+    async def _run(self, fn: Callable[[Any], T]) -> T:
         def locked() -> T:
             with self._lock:
                 return fn(self._conn)
@@ -245,46 +374,15 @@ class EvidenceStore:
         if inserted:
             self._remember(artifact)
 
-    @staticmethod
-    def _put_artifact(conn: sqlite3.Connection, a: Artifact) -> bool:
+    def _put_artifact(self, conn: Any, a: Artifact) -> bool:
         cur = conn.cursor()
         now = a.created_at.isoformat()
-        cur.execute("BEGIN IMMEDIATE")
+        self._begin(cur)
         try:
-            row = cur.execute(
-                "SELECT artifact_hash FROM artifacts WHERE signature = ?", (a.signature,)
-            ).fetchone()
-            if row is not None:
-                if row[0] != a.artifact_hash:
-                    raise DeterminismViolation(
-                        f"signature {a.signature[:12]} already stored with different content"
-                    )
-                cur.execute(
-                    "UPDATE artifact_usage SET last_verified_at = max(last_verified_at, ?),"
-                    " last_used_at = max(last_used_at, ?) WHERE signature = ?",
-                    (now, now, a.signature),
-                )
-                cur.execute("COMMIT")
-                return False
-            for e in a.evidence:
-                cur.execute(
-                    "INSERT OR IGNORE INTO evidence VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                    (
-                        e.evidence_id,
-                        e.source_id,
-                        e.source_version,
-                        e.span.start,
-                        e.span.end,
-                        e.content_hash,
-                        e.retrieval_node_id,
-                        repr(e.score),
-                        json.dumps(list(e.extracted_claims)),
-                        e.coverage_type.value,
-                        e.created_at.isoformat(),
-                    ),
-                )
+            # Insert the manifest first: if another writer got there (now or before), the
+            # conflict is detected here, also when two servers store the same step at once.
             cur.execute(
-                "INSERT INTO artifacts VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO artifacts VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                 (
                     a.signature,
                     a.operator,
@@ -299,14 +397,50 @@ class EvidenceStore:
                     now,
                 ),
             )
-            cur.executemany(
-                "INSERT INTO artifact_evidence VALUES (?,?,?)",
-                [(a.signature, i, eid) for i, eid in enumerate(a.evidence_ids)],
-            )
-            cur.executemany(
-                "INSERT INTO artifact_inputs VALUES (?,?,?)",
-                [(a.signature, i, s) for i, s in enumerate(a.input_signatures)],
-            )
+            if cur.rowcount == 0:
+                row = cur.execute(
+                    "SELECT artifact_hash FROM artifacts WHERE signature = ?", (a.signature,)
+                ).fetchone()
+                if row is None or row[0] != a.artifact_hash:
+                    raise DeterminismViolation(
+                        f"signature {a.signature[:12]} already stored with different content"
+                    )
+                g = self._greatest
+                cur.execute(
+                    f"UPDATE artifact_usage SET last_verified_at = {g}(last_verified_at, ?),"
+                    f" last_used_at = {g}(last_used_at, ?) WHERE signature = ?",
+                    (now, now, a.signature),
+                )
+                cur.execute("COMMIT")
+                return False
+            # Evidence in id order, so two writers sharing passages lock them in one order.
+            for e in sorted(a.evidence, key=lambda x: x.evidence_id):
+                cur.execute(
+                    "INSERT INTO evidence VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                    (
+                        e.evidence_id,
+                        e.source_id,
+                        e.source_version,
+                        e.span.start,
+                        e.span.end,
+                        e.content_hash,
+                        e.retrieval_node_id,
+                        repr(e.score),
+                        json.dumps(list(e.extracted_claims)),
+                        e.coverage_type.value,
+                        e.created_at.isoformat(),
+                    ),
+                )
+            if a.evidence_ids:
+                cur.executemany(
+                    "INSERT INTO artifact_evidence VALUES (?,?,?)",
+                    [(a.signature, i, eid) for i, eid in enumerate(a.evidence_ids)],
+                )
+            if a.input_signatures:
+                cur.executemany(
+                    "INSERT INTO artifact_inputs VALUES (?,?,?)",
+                    [(a.signature, i, s) for i, s in enumerate(a.input_signatures)],
+                )
             cur.execute("INSERT INTO artifact_usage VALUES (?,?,?,0)", (a.signature, now, now))
             cur.execute("COMMIT")
         except BaseException:
@@ -338,7 +472,7 @@ class EvidenceStore:
         return art
 
     @staticmethod
-    def _get_artifact(conn: sqlite3.Connection, signature: str) -> Artifact | None:
+    def _get_artifact(conn: Any, signature: str) -> Artifact | None:
         row = conn.execute(
             "SELECT signature, operator, operator_version, output_contract, access_scope,"
             " access_policy_version, source_snapshot, index_version, model_version,"
@@ -377,7 +511,7 @@ class EvidenceStore:
         if signature in self._verified:
             return self._verified[signature]
 
-        def fn(c: sqlite3.Connection) -> datetime | None:
+        def fn(c: Any) -> datetime | None:
             row = c.execute(
                 "SELECT last_verified_at FROM artifact_usage WHERE signature = ?", (signature,)
             ).fetchone()
@@ -386,7 +520,7 @@ class EvidenceStore:
         return await self._run(fn)
 
     async def get_evidence(self, evidence_id: str) -> Evidence | None:
-        def fn(c: sqlite3.Connection) -> Evidence | None:
+        def fn(c: Any) -> Evidence | None:
             row = c.execute(
                 f"SELECT {_EVIDENCE_COLS} FROM evidence e WHERE e.evidence_id = ?",
                 (evidence_id,),
@@ -398,7 +532,7 @@ class EvidenceStore:
     async def scopes_for_evidence(self, evidence_id: str) -> frozenset[str]:
         """Access scopes of the artifacts that reference this evidence (for authorization)."""
 
-        def fn(c: sqlite3.Connection) -> frozenset[str]:
+        def fn(c: Any) -> frozenset[str]:
             rows = c.execute(
                 "SELECT DISTINCT a.access_scope FROM artifact_evidence ae"
                 " JOIN artifacts a ON a.signature = ae.signature WHERE ae.evidence_id = ?",
@@ -426,7 +560,7 @@ class EvidenceStore:
         return out
 
     async def count_artifacts(self, scope: str | None = None) -> int:
-        def fn(c: sqlite3.Connection) -> int:
+        def fn(c: Any) -> int:
             if scope is None:
                 n: int = c.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0]
             else:
@@ -440,23 +574,34 @@ class EvidenceStore:
     async def put_revocation_basis(
         self, signature: str, family: str, revoked: frozenset[str]
     ) -> None:
-        """Record the revoked set an artifact was computed under. The artifact must exist."""
+        """Record the revoked set an artifact was computed under. Does nothing if the artifact
+        is no longer stored (evicted by another process)."""
         payload = json.dumps(sorted(revoked))
 
-        def fn(c: sqlite3.Connection) -> None:
-            # Insert-or-ignore, then compare: safe when another process inserts concurrently.
-            c.execute(
-                "INSERT OR IGNORE INTO revocation_basis (signature, family, revoked)"
-                " VALUES (?, ?, ?)",
-                (signature, family, payload),
-            )
-            row = c.execute(
-                "SELECT family, revoked FROM revocation_basis WHERE signature = ?", (signature,)
-            ).fetchone()
-            if row is None or (row[0], row[1]) != (family, payload):
-                raise DeterminismViolation(
-                    f"signature {signature[:12]} already has a different revocation basis"
+        def fn(c: Any) -> None:
+            cur = c.cursor()
+            self._begin(cur)
+            try:
+                # Insert-if-absent, then compare: safe when another process inserts at once.
+                # If another process evicted the artifact meanwhile, there is nothing to record.
+                cur.execute(
+                    "INSERT INTO revocation_basis (signature, family, revoked)"
+                    " SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM artifacts WHERE signature = ?)"
+                    " ON CONFLICT DO NOTHING",
+                    (signature, family, payload, signature),
                 )
+                row = cur.execute(
+                    "SELECT family, revoked FROM revocation_basis WHERE signature = ?",
+                    (signature,),
+                ).fetchone()
+                if row is not None and (row[0], row[1]) != (family, payload):
+                    raise DeterminismViolation(
+                        f"signature {signature[:12]} already has a different revocation basis"
+                    )
+                cur.execute("COMMIT")
+            except BaseException:
+                cur.execute("ROLLBACK")
+                raise
 
         await self._run(fn)
 
@@ -464,7 +609,7 @@ class EvidenceStore:
         """(signature, revoked set it was computed under) for every stored artifact of a
         family, ordered by signature."""
 
-        def fn(c: sqlite3.Connection) -> list[tuple[str, frozenset[str]]]:
+        def fn(c: Any) -> list[tuple[str, frozenset[str]]]:
             rows = c.execute(
                 "SELECT signature, revoked FROM revocation_basis WHERE family = ?"
                 " ORDER BY signature",
@@ -483,10 +628,11 @@ class EvidenceStore:
         if not texts:
             return
 
-        def fn(c: sqlite3.Connection) -> None:
+        def fn(c: Any) -> None:
             c.executemany(
-                "INSERT OR IGNORE INTO passage_text (content_hash, text) VALUES (?, ?)",
-                list(texts.items()),
+                "INSERT INTO passage_text (content_hash, text) VALUES (?, ?)"
+                " ON CONFLICT DO NOTHING",
+                sorted(texts.items()),
             )
 
         await self._run(fn)
@@ -494,7 +640,7 @@ class EvidenceStore:
     async def get_texts(self, hashes: Iterable[str]) -> dict[str, str]:
         wanted = sorted(set(hashes))
 
-        def fn(c: sqlite3.Connection) -> dict[str, str]:
+        def fn(c: Any) -> dict[str, str]:
             out: dict[str, str] = {}
             for i in range(0, len(wanted), 500):
                 chunk = wanted[i : i + 500]
@@ -523,9 +669,9 @@ class EvidenceStore:
         await self.flush()  # LRU order must include buffered uses
         evicted: list[str] = []
 
-        def fn(c: sqlite3.Connection) -> int:
+        def fn(c: Any) -> int:
             cur = c.cursor()
-            cur.execute("BEGIN IMMEDIATE")
+            self._begin(cur, exclusive=True)
             try:
                 victims = [
                     r[0]
@@ -534,10 +680,11 @@ class EvidenceStore:
                         " JOIN artifact_usage u ON u.signature = a.signature"
                         " WHERE a.access_scope = ?"
                         " ORDER BY u.last_used_at DESC, u.hits DESC, a.signature"
-                        " LIMIT -1 OFFSET ?",
+                        f" {self._no_limit} OFFSET ?",
                         (scope, max_artifacts),
                     ).fetchall()
                 ]
+                victims.sort()
                 for table in (
                     "revocation_basis",
                     "artifact_evidence",
@@ -545,9 +692,10 @@ class EvidenceStore:
                     "artifact_usage",
                     "artifacts",
                 ):
-                    cur.executemany(
-                        f"DELETE FROM {table} WHERE signature = ?", [(v,) for v in victims]
-                    )
+                    if victims:
+                        cur.executemany(
+                            f"DELETE FROM {table} WHERE signature = ?", [(v,) for v in victims]
+                        )
                 cur.execute(
                     "DELETE FROM evidence WHERE evidence_id NOT IN"
                     " (SELECT evidence_id FROM artifact_evidence)"
@@ -569,5 +717,6 @@ class EvidenceStore:
             self._verified.pop(sig, None)
         return n
 
-    def _raw_connection_for_tests(self) -> sqlite3.Connection:
-        return self._conn
+    def _raw_connection_for_tests(self) -> Any:
+        """The driver connection (sqlite3, or psycopg for a PostgreSQL store)."""
+        return self._conn.raw if self._postgres else self._conn

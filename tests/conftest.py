@@ -6,7 +6,9 @@ The corpus is a fictional, test-only fixture. Nothing here is an application.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+import os
+import uuid
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,6 +30,65 @@ from dejarag.runtime.executor import Executor
 from dejarag.runtime.models import Node, Plan
 
 CORPUS_PATH = Path(__file__).parent / "fixtures" / "corpus.json"
+
+# With DEJARAG_TEST_POSTGRES_URL set, every in-memory store the tests create is a PostgreSQL
+# store instead, each in its own fresh schema, so the whole suite runs against both backends.
+POSTGRES_URL = os.environ.get("DEJARAG_TEST_POSTGRES_URL")
+
+
+def postgres_schema_url(url: str, schema: str) -> str:
+    sep = "&" if "?" in url else "?"
+    return f"{url}{sep}options=-csearch_path%3D{schema}"
+
+
+def new_postgres_schema(url: str) -> str:
+    import psycopg
+
+    name = "t_" + uuid.uuid4().hex[:16]
+    with psycopg.connect(url, autocommit=True) as c:
+        c.execute(f"CREATE SCHEMA {name}")
+    return name
+
+
+def drop_postgres_schemas(url: str, names: Sequence[str]) -> None:
+    import psycopg
+
+    with psycopg.connect(url, autocommit=True) as c:
+        for name in names:
+            c.execute(f"DROP SCHEMA IF EXISTS {name} CASCADE")
+
+
+@pytest.fixture(autouse=True)
+def _postgres_backend(request: pytest.FixtureRequest) -> Iterator[None]:
+    if POSTGRES_URL is None:
+        yield
+        return
+    if request.node.get_closest_marker("sqlite_only"):
+        pytest.skip("run against SQLite only")
+    url = POSTGRES_URL
+    schemas: list[str] = []
+    stores: list[EvidenceStore] = []
+    original = EvidenceStore.__init__
+
+    def init(self: EvidenceStore, path: Any = ":memory:", **kw: Any) -> None:
+        if str(path) == ":memory:":
+            schemas.append(new_postgres_schema(url))
+            path = postgres_schema_url(url, schemas[-1])
+        original(self, path, **kw)
+        stores.append(self)
+
+    mp = pytest.MonkeyPatch()
+    mp.setattr(EvidenceStore, "__init__", init)
+    try:
+        yield
+    finally:
+        mp.undo()
+        for st in stores:
+            if st._postgres:
+                st._conn.close()
+        drop_postgres_schemas(url, schemas)
+
+
 DR_QUERY = "disaster recovery failover RPO RTO"
 SCOPE = "demo"
 PRINCIPAL = "tester"
