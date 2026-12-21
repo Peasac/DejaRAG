@@ -598,3 +598,42 @@ def generate_sequences(world: EdgarWorld, n: int = 200, seed: int = 11) -> list[
             )
         out.append(Sequence(id=f"{split}-{i:04d}", split=split, steps=tuple(steps)))
     return out
+
+
+def offtarget_variant(world: EdgarWorld, seqs: list[Sequence], seed: int = 31) -> list[Sequence]:
+    """The same sequences, except each revocation withdraws a section of the same company that
+    holds no gold for the question at that point (a random one, seeded per sequence id).
+
+    Every other step is unchanged, so results pair turn by turn with the original. Such a
+    revocation cannot remove an answer, but it does change BM25 collection statistics for that
+    company's steps, which is where "rerun only if a revoked source is in the result" can give
+    a result that differs from a fresh search."""
+    in_both = {d.source_id for d in world.corpus(0).documents} & {
+        d.source_id for d in world.corpus(1).documents
+    }
+    sections: dict[str, list[str]] = {}
+    for sid in in_both:
+        sections.setdefault(sid.split("-10k-")[0], []).append(sid)
+    out = []
+    for q in seqs:
+        rng = random.Random(f"{seed}:{q.id}")
+        snapshot = 0
+        steps = []
+        for st in q.steps:
+            ev = st.event or {}
+            if "snapshot" in ev:
+                snapshot = int(ev["snapshot"])
+            if "revoke" in ev:
+                it = st.intent
+                gold = {
+                    sid
+                    for e in it["entities"]
+                    for m in it["dimensions"]
+                    for sid in world.gold_sources(snapshot, e, m)
+                }
+                company = str(ev["revoke"]).split("-10k-")[0]
+                cands = sorted(set(sections[company]) - gold)
+                st = st.model_copy(update={"event": {**ev, "revoke": rng.choice(cands)}})
+            steps.append(st)
+        out.append(q.model_copy(update={"steps": tuple(steps)}))
+    return out
