@@ -130,6 +130,11 @@ def test_small_oracle_run_sanity(world: Any, tmp_path: Path) -> None:
             assert r["output_key"] == by[("full", seq, step)]["output_key"]
             assert r["output_key"] == by[("full_dense_basis", seq, step)]["output_key"]
             assert r["retrieval_ops"] <= by[("dejarag", seq, step)]["retrieval_ops"]
+    # SSC-style validated evidence cache: its gates keep it from serving stale or revoked
+    # evidence at every threshold, and it does reuse.
+    for t in ("0.9", "0.95", "0.99"):
+        assert totals[f"ssc@{t}"]["stale"] == 0
+        assert totals[f"ssc@{t}"]["ops"] < totals["full"]["ops"]
     text = render(meta, rows)
     assert "Go / no-go" in text and "exact_versioned" in text
     json.dumps(meta)

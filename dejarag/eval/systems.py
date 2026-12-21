@@ -404,6 +404,117 @@ class SemanticCacheSystem:
         return TurnOutcome(out.evidence, ex, ru, rt, time.perf_counter() - t0)
 
 
+# -- SSC-style validated evidence cache -----------------------------------------------------
+
+
+@dataclass
+class _MemoryEntry:
+    query: tuple[float, ...]  # normalized query embedding
+    chunks: tuple[Evidence, ...]
+
+
+class SSCSystem:
+    """A validated evidence cache in the style of SSC (Verma et al., EMNLP 2026 Industry).
+
+    Per retrieval step: chunks from earlier steps of the same operator and company whose query
+    embedding is within cosine `threshold`; revoked chunks are dropped (access gate); any
+    outdated chunk triggers fresh retrieval (freshness gate); a hit needs top_k valid chunks,
+    served by the score recorded at admission. Fusion, rerank and merge always run fresh."""
+
+    def __init__(self, env: Env, threshold: float) -> None:
+        self.env = env
+        self.threshold = threshold
+        self.name = f"ssc@{threshold:g}"
+        self.registry = _registry(env.operators())
+        self.memory: dict[tuple[str, str | None, str], list[_MemoryEntry]] = {}
+        self._qvec: dict[str, tuple[float, ...]] = {}
+        self.versions = {
+            k: {d.source_id: d.source_version for d in snap.corpus.documents}
+            for k, snap in env.snapshots.items()
+        }
+
+    async def reset(self) -> None:
+        self.memory = {}
+
+    async def _embed(self, text: str) -> tuple[float, ...]:
+        if text not in self._qvec:
+            (v,) = await self.env.embedder.embed([text])
+            self._qvec[text] = tuple(l2_normalize(v))
+        return self._qvec[text]
+
+    def _lookup(
+        self,
+        key: tuple[str, str | None, str],
+        q: tuple[float, ...],
+        top_k: int,
+        revoked: frozenset[str],
+        current: dict[str, str],
+    ) -> tuple[Evidence, ...] | None:
+        chunks: dict[tuple[str, int, int], Evidence] = {}
+        for entry in self.memory.get(key, []):
+            if math.fsum(a * b for a, b in zip(q, entry.query, strict=True)) >= self.threshold:
+                for e in entry.chunks:
+                    chunks.setdefault((e.source_id, e.span.start, e.span.end), e)
+        if not chunks:
+            return None
+        if any(current.get(e.source_id) != e.source_version for e in chunks.values()):
+            return None  # freshness gate: stale chunks trigger fresh retrieval
+        valid = [e for e in chunks.values() if e.source_id not in revoked]  # access gate
+        if len(valid) < top_k:
+            return None
+        valid.sort(key=lambda e: (-e.score, e.source_id, e.span.start))
+        return tuple(valid[:top_k])
+
+    async def turn(self, intent: Intent, state: WorldState) -> TurnOutcome:
+        plan = self.env.snapshots[state.snapshot].planner.build(intent)
+        t0 = time.perf_counter()
+        now = datetime.now(UTC)
+        current = self.versions[state.snapshot]
+        done: dict[str, Artifact] = {}
+        executed = reused = retrieval = 0
+
+        async def resolve(node: Node) -> tuple[Artifact, bool | None]:
+            op = self.registry[
+                (node.operator, node.source_snapshot, node.index_version, node.model_version)
+            ]
+            inputs = [done[i] for i in node.input_ids]
+            if node.skip_if_nonempty is not None and done[node.skip_if_nonempty].evidence:
+                return _art("skipped", op, node, inputs, (), now), None
+            params = op.parse_params(node.canonical_parameters)
+            revoked = state.policy.revoked_sources(node.access_scope)
+            if node.operator in RETRIEVERS:
+                assert isinstance(params, (BM25Params, DenseParams))
+                key = (node.operator, params.entity, node.access_scope)
+                q = await self._embed(params.query)
+                hit = self._lookup(key, q, params.top_k, revoked, current)
+                if hit is not None:
+                    return _art("ssc-hit", op, node, inputs, hit, now), True
+            ctx = ExecutionContext(
+                signature=hash_canonical("ssc", node.canonical_parameters),
+                access_scope=node.access_scope,
+                now=now,
+                excluded_sources=revoked,
+            )
+            ev = tuple(await op.run(params, inputs, ctx))
+            if node.operator in RETRIEVERS:
+                self.memory.setdefault(key, []).append(_MemoryEntry(q, ev))
+            return _art("ssc-run", op, node, inputs, ev, now), False
+
+        for layer in plan.layers():
+            results = await asyncio.gather(*(resolve(n) for n in layer))
+            for node, (art, was_reused) in zip(layer, results, strict=True):
+                done[node.id] = art
+                if was_reused is None:
+                    continue
+                if was_reused:
+                    reused += 1
+                else:
+                    executed += 1
+                    retrieval += node.operator in RETRIEVERS
+        out = done[plan.output_id]
+        return TurnOutcome(out.evidence, executed, reused, retrieval, time.perf_counter() - t0)
+
+
 # -- conversational hybrid RAG (no planner) -------------------------------------------------
 
 
@@ -483,6 +594,7 @@ def all_systems(env: Env) -> list[System]:
         CacheSystem(env, "exact_provenance", CacheKeyConfig(on_hit="provenance")),
         SemanticCacheSystem(env, 0.95),
         ConversationalHybridSystem(env),
+        *(SSCSystem(env, t) for t in (0.90, 0.95, 0.99)),
         CacheSystem(
             env, "abl_no_deps", CacheKeyConfig(inputs=False, versions=True, policy="precise")
         ),
