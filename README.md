@@ -85,8 +85,8 @@ retriever = DejaRAGRetriever(search=inc, principal=user, scope=team)  # use it i
   flat index, InMemoryVectorStore). Then withdrawing a document reruns only the searches whose
   results contained it. **Not** for BM25 or approximate indexes such as HNSW (Chroma's default):
   there it can return results that differ from a fresh search. If unsure, leave it off.
-  On our SEC benchmark it saved nothing, because each withdrawn section was in the results
-  anyway (see `project.md`, Phase 30); it helps when withdrawn documents are usually elsewhere.
+  On our SEC benchmark it saved nothing when the withdrawn section held the answer (Phase 30),
+  and 5% of searches when it did not (0.949x [0.941, 0.956], Phase 32; see `project.md`).
 - **Document updates, same condition:** instead of bumping `data_version`, call
   `search.apply_update("v2", changed_sources={"doc-7", "doc-9"})` naming every document added,
   edited or deleted. Cached results that contain none of them are then patched by one search over
@@ -140,11 +140,14 @@ seven systems ([report](https://github.com/Peasac/DejaRAG/blob/main/results/delt
   interval [0.568, 0.620]).
 - **No cost win over exact caching.** That was the go/no-go test stated in advance, and it failed
   (1.119x [1.100, 1.138]). The cheaper cache saves work by serving text the user may no longer see.
-- **A simple rule ties us.** "Rerun a step only if a revoked document is in its cached result" is
-  equally cheap here and was output-identical on every turn. It is **not guaranteed** to be: a
-  revoked document outside a result can change the ranking of the rest (counterexample in
-  [`tests/test_score_leakage.py`](https://github.com/Peasac/DejaRAG/blob/main/tests/test_score_leakage.py)). Our revocations always target a
-  section holding the answer, so this benchmark may not expose the difference.
+- **A simple rule ties us here, but is not exact.** "Rerun a step only if a revoked document is
+  in its cached result" is equally cheap on this benchmark, where every revocation removes an
+  answer-bearing section. In a variant that withdraws sections holding no answer, it gave a result
+  different from a fresh search on 4 of 507 turns (one different passage, one reordering; no
+  recall change), while DejaRAG matched on 507/507. There the simple rule is 10% cheaper than
+  DejaRAG (0.899x [0.884, 0.914])
+  ([report](https://github.com/Peasac/DejaRAG/blob/main/results/deltabench/report-edgar-offtarget-20261221T062422Z-35af37.md),
+  `project.md` Phase 32).
 - With one cache shared across sequences: DejaRAG 1.191, provenance 1.886, cleared 2.118, full
   5.321 searches per turn. Not evidence that DejaRAG beats a well-built provenance cache: ours
   keeps one entry per key, and permissions reset between sequences, which is not how users behave
