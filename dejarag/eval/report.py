@@ -194,7 +194,7 @@ def render(meta: dict[str, Any], rows: list[dict[str, Any]]) -> str:
         w(f"| {s} | {cells[0]} | {cells[1]} | {cells[2]} | {cells[3]} |")
 
     if "dejarag" in by_sys and DECISIVE in by_sys:
-        w("\n## Go / no-go reading (RESEARCH_LOG.md, experiment 1)\n")
+        w("\n## Go / no-go reading\n")
         ro = bootstrap_ratio(per_seq(rows, "dejarag", ops), per_seq(rows, DECISIVE, ops))
         st_dq = bootstrap_mean(per_seq(rows, "dejarag", lambda r: float(r["stale"])))
         st_ev = bootstrap_mean(per_seq(rows, DECISIVE, lambda r: float(r["stale"])))

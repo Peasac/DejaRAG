@@ -82,7 +82,7 @@ Evidence recall:
 | exact_provenance | n/a | 0.806 | n/a | 0.000 |
 | exact_postfilter | n/a | 0.806 | n/a | 0.000 |
 
-## Go / no-go reading (RESEARCH_LOG.md, experiment 1)
+## Go / no-go reading
 
 - Cost: DejaRAG uses more retrieval ops than `exact_versioned` (ratio 1.119, 95% CI [1.100, 1.138]).
 - Correctness: stale turns per sequence, DejaRAG 0.000 [0.000, 0.000] vs `exact_versioned` 0.010 [0.000, 0.030].

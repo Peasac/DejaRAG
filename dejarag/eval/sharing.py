@@ -1,4 +1,4 @@
-"""Sharing search steps across users with different permissions (RESEARCH_LOG.md, exp. 5).
+"""Sharing search steps across users with different permissions.
 
     uv run python -m dejarag.eval.sharing [--levels 0.1 0.3 0.5] [--seeds 0 1 2] [--n 100]
 
