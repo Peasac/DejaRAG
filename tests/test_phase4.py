@@ -316,6 +316,7 @@ def test_lineage_and_evidence_lookup(rig: Rig, index: BM25Index, dense_index: De
     assert run(rig.store.lineage(r.output.signature)) == {r.output.signature: None}
 
 
+@pytest.mark.sqlite_only
 def test_corrupt_artifact_falls_back_to_recompute(rig: Rig, index: BM25Index) -> None:
     plan = Plan(nodes=(retrieve("A", index, "aws"),), output_id="A")
     r1 = run(rig.executor.execute(plan, principal=PRINCIPAL))

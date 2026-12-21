@@ -32,6 +32,9 @@ langchain = [
 llamaindex = [
     "llama-index-core>=0.12",
 ]
+postgres = [
+    "psycopg[binary]>=3.1",
+]
 
 [project.urls]
 Repository = "https://github.com/Peasac/DejaRAG"
@@ -46,6 +49,7 @@ dev = [
     "uvicorn>=0.30",
     "langchain-core>=0.3",
     "llama-index-core>=0.12",
+    "psycopg[binary]>=3.1",
 ]
 
 [build-system]
@@ -63,7 +67,10 @@ only-include = ["dejarag", "tests", "examples", "README.md", "LICENSE", "pyproje
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q -m 'not live'"
-markers = ["live: needs the local Ollama server (no other network)"]
+markers = [
+    "live: needs the local Ollama server (no other network)",
+    "sqlite_only: uses SQLite-specific SQL; skipped when the suite runs against PostgreSQL",
+]
 
 [tool.ruff]
 line-length = 100

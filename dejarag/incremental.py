@@ -17,7 +17,8 @@ revocation handling are the runtime's: a step is reused only if its signature (q
 version, scope, relevant revocations) matches and the validator agrees.
 
 Persistence: pass `store="cache.sqlite3"` to keep reusable results (and their passage text)
-across restarts. Sync code can call `search_sync`; search functions may be sync or async.
+across restarts, or `store="postgresql://..."` to share them between servers. Sync code can
+call `search_sync`; search functions may be sync or async.
 
 Dependencies come from the list you pass, never from model text (project rule 4). If your
 queries come from an LLM, the reuse is still exact for those queries; whether they were the
@@ -74,10 +75,11 @@ class IncrementalSearch:
         rrf_k: int = 60,
         max_cached_per_scope: int | None = None,
     ) -> None:
-        """`store`: an EvidenceStore, a SQLite file path (persists across restarts), or None
-        (in memory). `max_cached_per_scope`: if set, keep at most this many cached steps per
-        scope, least recently used evicted first. Eviction is always safe: an evicted step is
-        simply searched again."""
+        """`store`: an EvidenceStore, a SQLite file path (persists across restarts; shared by
+        processes on one machine), a PostgreSQL URL (shared by several servers; needs
+        `pip install "dejarag[postgres]"`), or None (in memory). `max_cached_per_scope`: if
+        set, keep at most this many cached steps per scope, least recently used evicted first.
+        Eviction is always safe: an evicted step is simply searched again."""
         if not retrievers:
             raise ValueError("at least one retriever")
         ids = [r.retriever_id for r in retrievers]

@@ -17,6 +17,15 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # A throwaway PostgreSQL for the second test run (the store's PostgreSQL backend).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +43,10 @@ jobs:
       - name: Type check
         run: uv run mypy --strict dejarag/runtime dejarag/evidence dejarag/compiler dejarag/incremental.py dejarag/integrations
       - name: Tests
+        run: uv run pytest
+      - name: Tests against PostgreSQL
+        env:
+          DEJARAG_TEST_POSTGRES_URL: postgresql://postgres:ci-only@localhost:5432/postgres
         run: uv run pytest
 
   package:
@@ -55,7 +68,7 @@ jobs:
           uv pip install --python /tmp/clean dist/*.whl
           /tmp/clean/bin/python -I -c "
           import sys, dejarag
-          heavy = ('fastapi', 'uvicorn', 'langchain_core', 'llama_index')
+          heavy = ('fastapi', 'uvicorn', 'langchain_core', 'llama_index', 'psycopg')
           loaded = [m for m in sys.modules if m.split('.')[0] in heavy]
           assert not loaded, loaded
           print('dejarag', dejarag.__version__, 'imports cleanly')

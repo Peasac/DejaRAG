@@ -262,7 +262,7 @@ def test_async_and_sync_functions_give_identical_evidence() -> None:
 def test_core_import_does_not_need_the_server_extra() -> None:
     code = (
         "import sys, dejarag; "
-        "heavy = ('fastapi', 'uvicorn', 'langchain_core', 'llama_index'); "
+        "heavy = ('fastapi', 'uvicorn', 'langchain_core', 'llama_index', 'psycopg'); "
         "print(any(m.split('.')[0] in heavy for m in sys.modules))"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
