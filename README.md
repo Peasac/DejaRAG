@@ -147,6 +147,11 @@ seven systems ([report](https://github.com/Peasac/DejaRAG/blob/main/results/delt
   recall change), while DejaRAG matched on 507/507. There the simple rule is 10% cheaper than
   DejaRAG (0.899x [0.884, 0.914])
   ([report](https://github.com/Peasac/DejaRAG/blob/main/results/deltabench/report-edgar-offtarget-20261221T062422Z-35af37.md)).
+- **A validated evidence cache in the style of SSC** (Verma et al., EMNLP 2026), which reuses
+  cached passages after access and freshness checks, served no stale text but differed from a
+  fresh search on 9 of 507 turns (passages ranked by scores computed before a revocation), with
+  no recall change, at 1.18x DejaRAG's searches [1.13, 1.23]
+  ([report](https://github.com/Peasac/DejaRAG/blob/main/results/deltabench/report-edgar-20261221T074029Z-298b40.md)).
 - With one cache shared across sequences: DejaRAG 1.191, provenance 1.886, cleared 2.118, full
   5.321 searches per turn. Not evidence that DejaRAG beats a well-built provenance cache: ours
   keeps one entry per key, and permissions reset between sequences, which is not how users behave
